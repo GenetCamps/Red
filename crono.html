@@ -88,7 +88,8 @@ var f1=function(v){return (Math.round(v*10)/10).toFixed(1);};
 var load=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(_){return d;}};
 var save=function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}};
 var plants=P.list(); $('who').textContent=(plants.length===1?PLN[plants[0]]:'Red DAIMAY')+' · '+ME.nombre;
-if(!P.edit){ cont.innerHTML='<p class="aviso">Tu usuario es de <b>solo ver</b>: puedes consultar la Red, pero no tomar tiempos. Si debes tomarlos, pide a tu administrador que te cambie de nivel.</p>'; go.innerHTML='<a class="btn pri" href="index.html">Ir a la Red</a>'; return; }
+var HOME=P.piso?'piso.html':'index.html', HOMEL=P.piso?'Menú':'Ir a la Red'; $('aRed').href=HOME; $('aRed').textContent=HOMEL;
+if(!P.edit&&!P.piso){ cont.innerHTML='<p class="aviso">Tu usuario es de <b>solo ver</b>: puedes consultar la Red, pero no tomar tiempos. Si debes tomarlos, pide a tu administrador que te cambie de nivel.</p>'; go.innerHTML='<a class="btn pri" href="'+HOME+'">'+HOMEL+'</a>'; return; }
 var S={pl:load('rd_crono_pl',null), est:'', op:'', quien:'', linea:load('rd_crono_linea',''), meta:15};
 if(plants.indexOf(S.pl)<0) S.pl=plants[0];
 
@@ -165,8 +166,8 @@ function listo(x){ view='listo'; tit.textContent=x.est; var T=x.c.map(function(c
   cont.innerHTML='<p style="margin:-6px 0 0;color:var(--tenue);font-size:14px">'+esc(x.op)+' · '+n+' ciclos</p>'
     +'<div class="res"><div><b>'+f1(m)+' s</b><span>promedio</span></div><div><b>'+f1(Math.min.apply(null,T))+' – '+f1(Math.max.apply(null,T))+'</b><span>mínimo y máximo (s)</span></div><div><b>'+(m?Math.round(sd/m*100):0)+'%</b><span>variación entre ciclos</span></div><div><b>'+n+'</b><span>ciclos tomados</span></div></div>'
     +'<div class="estado" id="est"><i>…</i><span>Enviando al yamazumi…</span></div>';
-  go.innerHTML='<button class="btn pri" id="bN">Tomar otra estación</button><a class="btn" href="index.html">Ir a la Red</a>';
-  $('bN').addEventListener('click',function(){ S.est=''; S.op=''; nueva(); }); }
+  go.innerHTML=(P.piso?'<button class="btn pri" id="bSh">Enviar archivo</button><button class="btn" id="bN">Tomar otra estación</button>':'<button class="btn pri" id="bN">Tomar otra estación</button>')+'<a class="btn" href="'+HOME+'">'+HOMEL+'</a>';
+  $('bN').addEventListener('click',function(){ S.est=''; S.op=''; nueva(); }); if($('bSh')) $('bSh').addEventListener('click',compartir); }
 function estado(ic,txt){ var e=$('est'); if(e) e.innerHTML='<i>'+ic+'</i><span>'+txt+'</span>'; }
 
 /* ---------- envío: al repositorio con la llave del equipo, y a la base local de la Red de este navegador ---------- */
@@ -176,7 +177,15 @@ var unb64=function(s){ return new TextDecoder().decode(Uint8Array.from(atob(Stri
 var docOf=function(x){ return {est:x.est,op:x.op,quien:x.quien||'',linea:x.linea||'',c:x.c,ini:x.ini,fin:x.fin,by:x.by,n:x.n,v:1}; };
 function local(Q){ try{ var raw=localStorage.getItem('reddaimay_db_v1'); if(!raw) return; var db=JSON.parse(raw); Q.forEach(function(x){ var k='pl/'+x.pl+'/crono/'+x.id; if(!db[k]) db[k]=docOf(x); }); localStorage.setItem('reddaimay_db_v1',JSON.stringify(db)); }catch(_){} }
 var sending=false;
-async function enviar(manual){ if(sending) return; var Q=load(QK,[]), pend=Q.filter(function(x){return !x.env;}); if(!pend.length){ if(view==='listo') estado('✓','Enviada al yamazumi.'); return; }
+/* nivel 5 (Piso): no tiene llave del equipo; entrega las tomas pendientes como archivo que el administrador importa en recorridos.html */
+async function compartir(){ var Q=load(QK,[]), pend=Q.filter(function(x){return !x.env;}); if(!pend.length){ estado('✓','No hay tomas pendientes por enviar.'); return; }
+  var name='tomas_'+ME.n+'_'+hoy().replace(/-/g,'')+'_'+Date.now().toString(36).slice(-3)+'.json', blob=new Blob([JSON.stringify({app:'red-daimay',kind:'tomas',v:1,by:ME.nombre,n:ME.n,at:new Date().toISOString(),tomas:pend})],{type:'application/json'}), ok=false;
+  try{ var f=new File([blob],name,{type:'application/json'}); if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:'Tomas de tiempos · '+ME.nombre}); ok=true; } }catch(e){ if(e&&e.name==='AbortError') return; }
+  if(!ok){ var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500); }
+  var ids={}; pend.forEach(function(x){ids[x.id]=1;}); Q=load(QK,[]); Q.forEach(function(x){ if(ids[x.id]) x.env=true; }); save(QK,Q);
+  estado('✓',pend.length+(pend.length===1?' toma lista':' tomas listas')+': mándale el archivo a tu administrador (WhatsApp, Teams o correo).'); if(view==='nueva') nueva(); }
+async function enviar(manual){ if(P.piso){ if(manual) compartir(); else if(view==='listo') estado('●','Se guardó en este teléfono. Toca «Enviar archivo» para mandárselo a tu administrador.'); return; }
+  if(sending) return; var Q=load(QK,[]), pend=Q.filter(function(x){return !x.env;}); if(!pend.length){ if(view==='listo') estado('✓','Enviada al yamazumi.'); return; }
   local(pend);
   var t=tok(), mine=pend.filter(function(x){return P.key('pl/'+x.pl+'/crono/'+x.id);});
   if(!t){ estado('●','Se guardó en este teléfono. Tu usuario aún no tiene la llave del equipo: pide a tu administrador «Nueva contraseña» en Usuarios y vuelve a entrar; se enviará sola.'); if(manual) nueva(); return; }

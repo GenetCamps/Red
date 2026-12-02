@@ -94,7 +94,7 @@ details .campo{margin-bottom:12px}details .campo input{background:#fff}
 </style></head>
 <body>
 <div class="app" id="app">
-  <header class="top"><small><span id="who">Red DAIMAY</span><a href="index.html">Ir a la Red</a></small><h1 id="tit">Recorrido de piso</h1></header>
+  <header class="top"><small><span id="who">Red DAIMAY</span><a href="index.html" id="aRed">Ir a la Red</a></small><h1 id="tit">Recorrido de piso</h1></header>
   <main class="cont" id="cont"></main>
   <footer class="go" id="go"></footer>
 </div>
@@ -111,7 +111,8 @@ var hora=function(v){var d=new Date(v);return isFinite(d)?d.toLocaleTimeString('
 var dia=function(v){var d=new Date(v);return isFinite(d)?('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2):'';};
 var r2=function(v){return Math.round(v*100)/100;};
 $('who').textContent=(plants.length===1?C.PLN[plants[0]]:'Red DAIMAY')+' · '+ME.nombre;
-if(!plants.length){ cont.innerHTML='<p class="aviso">Tu usuario no tiene plantas asignadas. Pide a tu administrador que te dé acceso a una planta.</p>'; go.innerHTML='<a class="btn pri" href="index.html">Ir a la Red</a>'; return; }
+var HOME=P.piso?'piso.html':'index.html', HOMEL=P.piso?'Menú':'Ir a la Red'; $('aRed').href=HOME; $('aRed').textContent=HOMEL;
+if(!plants.length){ cont.innerHTML='<p class="aviso">Tu usuario no tiene plantas asignadas. Pide a tu administrador que te dé acceso a una planta.</p>'; go.innerHTML='<a class="btn pri" href="'+HOME+'">'+HOMEL+'</a>'; return; }
 var S={pl:load('rd_rec_pl',null), area:load('rd_rec_area',''), nota:''}; if(plants.indexOf(S.pl)<0) S.pl=plants[0];
 var R=null, PL=null, V=null, mode='draw', view='setup', tick=null, wake=null, raf=0, cur=null, dirty=false, bgOn=load('rd_rec_bg',true)!==false, tilesCtl=null;
 var L={}; // capas del plano

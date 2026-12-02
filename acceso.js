@@ -1,6 +1,7 @@
 /* Red DAIMAY · acceso por número de empleado y contraseña, con niveles y plantas (19-nov-2026).
    Es un candado de uso interno: evita entradas casuales y ordena quién ve y cambia qué; no es seguridad de servidor.
-   Niveles: 1 Administrador total · 2 Administrador de planta · 3 Editor de planta · 4 Solo ver.
+   Niveles: 1 Administrador total · 2 Administrador de planta · 3 Editor de planta · 4 Solo ver · 5 Piso (solo Recorrido de piso y Tomar tiempos; dic-2026).
+   El nivel 5 no recibe la llave del equipo y cualquier otra página lo manda a piso.html.
    Plantas: ['*'] = toda la red; si no, solo esas plantas (sin Centro OEE, acciones ni mejora continua de la red).
    Llave del equipo: el administrador total pega una vez una clave de GitHub; se guarda cifrada (RD_TEAM) con una llave del equipo K,
    y K se guarda cifrada con la contraseña de cada usuario que edita. Al entrar, la contraseña abre K y K abre la clave: nadie más
@@ -9,14 +10,14 @@
   'use strict';
   var SKEY='rd_user', DKEY='rd_users_borrador', TKEY='rd_team_borrador', KK='rd_k', TOK='rd_tok';
   var PLANTAS=[['p1','P1'],['p2','P2'],['p4','P3·P4'],['p67','P6-7'],['p8','P8'],['parras','Parras']];
-  var NIV={1:'Administrador total',2:'Administrador de planta',3:'Editor de planta',4:'Solo ver'};
-  var NIVD={1:'Ve y cambia todo, da de alta usuarios y ve la actividad de todos.',2:'Cambia todo lo de sus plantas y ve la actividad de sus plantas.',3:'Cambia el gemelo, yamazumis y VSM de sus plantas.',4:'Solo ve sus plantas, no cambia nada.'};
+  var NIV={1:'Administrador total',2:'Administrador de planta',3:'Editor de planta',4:'Solo ver',5:'Piso'};
+  var NIVD={1:'Ve y cambia todo, da de alta usuarios y ve la actividad de todos.',2:'Cambia todo lo de sus plantas y ve la actividad de sus plantas.',3:'Cambia el gemelo, yamazumis y VSM de sus plantas.',4:'Solo ve sus plantas, no cambia nada.',5:'Solo abre Recorrido de piso y Tomar tiempos en sus plantas; no ve nada más de la Red.'};
   var nivelOf=function(u){ if(!u) return 4; if(u.nivel) return +u.nivel; return u.rol==='admin'?1:u.rol==='lector'?4:3; };
   var plantasOf=function(u){ if(!u) return []; if(Array.isArray(u.plantas)&&u.plantas.length) return u.plantas; return ['*']; };
   function perm(s){
     var nv=nivelOf(s), pl=plantasOf(s), all=nv===1||pl.indexOf('*')>=0;
     var has=function(p){ return all||pl.indexOf(p)>=0; };
-    return { nivel:nv, plantas:pl, all:all, solo:!all, edit:nv<=3, log:nv<=2, admin:nv===1, plant:has,
+    return { nivel:nv, plantas:pl, all:all, solo:!all, edit:nv<=3, piso:nv===5, log:nv<=2, admin:nv===1, plant:has,
       list:function(){ return PLANTAS.filter(function(x){return has(x[0]);}).map(function(x){return x[0];}); },
       // qué registros de la base puede guardar para todos
       key:function(k){ if(nv>3) return false; if(nv===1) return true; if(/^config\//.test(k)) return false; if(all) return true;
@@ -48,7 +49,7 @@
   var getK=function(){ try{ var h=sessionStorage.getItem(KK); return h?unhex(h):null; }catch(_){ return null; } };
   async function mkUser(n,nombre,nivel,plantas,pass,K){
     var salt=hex(crypto.getRandomValues(new Uint8Array(16)));
-    var u={n:String(n).trim(),nombre:String(nombre).trim(),nivel:+nivel,plantas:plantas,rol:+nivel===1?'admin':+nivel===4?'lector':'usuario',salt:salt,hash:await derive(pass,salt)};
+    var u={n:String(n).trim(),nombre:String(nombre).trim(),nivel:+nivel,plantas:plantas,rol:+nivel===1?'admin':+nivel===4?'lector':+nivel===5?'piso':'usuario',salt:salt,hash:await derive(pass,salt)};
     if(K && +nivel<=3) u.k=await enc(await kek(pass,salt),K);
     return u; }
   // abre la llave del equipo con la contraseña y deja la clave de GitHub solo en esta sesión
@@ -96,15 +97,18 @@
    +'#rdChip{position:relative}#rdMenu{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;background:#13171D;border:1px solid #29313B;border-radius:8px;padding:6px;z-index:50;box-shadow:0 14px 34px rgba(0,0,0,.5)}'
    +'#rdMenu button{display:block;width:100%;text-align:left;background:none;border:0;color:#E8ECEF;padding:8px 10px;border-radius:6px;font:inherit;cursor:pointer}#rdMenu button:hover{background:#1B2129}#rdMenu small{display:block;color:#9AA3AD;padding:4px 10px 8px;font-size:11.5px}'
    +'@media (max-width:720px){.rdU{grid-template-columns:1fr}}';
-  var LVC={1:'#ED3037',2:'#FFB020',3:'#48c2ff',4:'#9AA3AD'};
+  var LVC={1:'#ED3037',2:'#FFB020',3:'#48c2ff',4:'#9AA3AD',5:'#6EDC8C'};
   function css(){if(document.getElementById('rdCss'))return;var s=document.createElement('style');s.id='rdCss';s.textContent=CSS;document.head.appendChild(s);}
 
   var me=session(), list=users();
   if(me && !list.some(function(u){return u.n===me.n;})) me=null;       // lo dieron de baja
   if(me){ var cur=list.find(function(u){return u.n===me.n;}); me.nivel=nivelOf(cur); me.plantas=plantasOf(cur); try{ sessionStorage.setItem(SKEY,JSON.stringify(me)); }catch(_){}
     window.RD_PERM=perm(me); window.RD_ME={id:'emp_'+me.n,n:me.n,nombre:me.nombre,rol:me.rol,nivel:me.nivel,plantas:me.plantas}; }
+  var PAGE=(/\/([a-z0-9_]+)\.html$/i.exec(location.pathname)||[])[1];
+  // nivel 5 (Piso): solo Recorrido de piso, Tomar tiempos y su menú; cualquier otra página lo manda al menú
+  if(me && window.RD_PERM.piso && window.parent===window && ['recorrido','crono','piso'].indexOf(PAGE||'')<0){
+    document.documentElement.style.visibility='hidden'; location.replace((/\/(rivian|vsm)\/[^/]*$/.test(location.pathname)?'../':'')+'piso.html'); return; }
   // gemelo abierto solo, de una planta que no es suya
-  var PAGE=(/\/([a-z0-9]+)\.html$/i.exec(location.pathname)||[])[1];
   if(me && PAGE && PAGE!=='index' && PLANTAS.some(function(x){return x[0]===PAGE;}) && !window.RD_PERM.plant(PAGE)){
     document.addEventListener('DOMContentLoaded',function(){ css(); var g=document.createElement('div'); g.id='rdGate'; g.innerHTML='<div class="rdBox"><h1>Sin <i>acceso</i></h1><p>Tu usuario no tiene permiso para esta planta.</p><a class="rdBtn" style="display:block;text-align:center;text-decoration:none" href="index.html">Ir a mis plantas</a></div>'; document.body.appendChild(g); }); }
 
@@ -139,12 +143,12 @@
     css(); var work=users().map(function(u){return Object.assign({},u);}), tm=team(), dirty=false, msg='', a=document.createElement('div'); a.id='rdAdm';
     var gen=function(){ var c='abcdefghjkmnpqrstuvwxyz23456789', o=''; var r=crypto.getRandomValues(new Uint8Array(10)); for(var i=0;i<10;i++) o+=c[r[i]%c.length]; return o; };
     var chips=function(sel,attr){ var all=sel.indexOf('*')>=0; return '<div class="rdChips">'+'<button type="button" class="rdChip" '+attr+' data-pl="*" aria-pressed="'+all+'">Todas</button>'+PLANTAS.map(function(x){ return '<button type="button" class="rdChip" '+attr+' data-pl="'+x[0]+'" aria-pressed="'+(!all&&sel.indexOf(x[0])>=0)+'">'+x[1]+'</button>'; }).join('')+'</div>'; };
-    var lvSel=function(v,attr){ return '<select '+attr+'>'+[1,2,3,4].map(function(k){return '<option value="'+k+'"'+(+v===k?' selected':'')+'>'+k+' · '+NIV[k]+'</option>';}).join('')+'</select>'; };
+    var lvSel=function(v,attr){ return '<select '+attr+'>'+[1,2,3,4,5].map(function(k){return '<option value="'+k+'"'+(+v===k?' selected':'')+'>'+k+' · '+NIV[k]+'</option>';}).join('')+'</select>'; };
     var NEW={nivel:3,plantas:[]};
     function paint(){ var hasK=!!getK(), canSave=!!ghTok();
       a.innerHTML='<div class="rdBox"><div style="display:flex;gap:10px;align-items:center"><h1 style="flex:1">Usuarios</h1><button type="button" class="rdBtn pri" id="rdSave"'+(dirty?'':' disabled style="opacity:.5"')+'>Guardar para todos</button><button type="button" class="rdBtn sec" id="rdCl">Cerrar</button></div>'
         +'<p>Elige el nivel y las plantas de cada persona. «Guardar para todos» lo sube al sitio; en uno o dos minutos ya aplica en cualquier computadora.'+(msg?'<br><b class="'+(/^✓/.test(msg)?'rdOk':'rdErr')+'">'+esc(msg)+'</b>':'')+'</p>'
-        +'<div class="rdChips" style="margin:4px 0 6px">'+[1,2,3,4].map(function(k){return '<span style="font-size:12px;color:#9AA3AD;margin-right:10px"><span class="rdLv" style="background:'+LVC[k]+'">'+k+'</span>'+NIV[k]+' — '+NIVD[k]+'</span>';}).join('')+'</div>'
+        +'<div class="rdChips" style="margin:4px 0 6px">'+[1,2,3,4,5].map(function(k){return '<span style="font-size:12px;color:#9AA3AD;margin-right:10px"><span class="rdLv" style="background:'+LVC[k]+'">'+k+'</span>'+NIV[k]+' — '+NIVD[k]+'</span>';}).join('')+'</div>'
         +work.map(function(u,i){ var nv=nivelOf(u), self=u.n===me.n; return '<div class="rdU"><span><b><span class="rdLv" style="background:'+LVC[nv]+'">'+nv+'</span>'+esc(u.nombre)+'</b><small>No. '+esc(u.n)+(nv<=3?(u.k?' · <span class="rdOk">guarda para todos</span>':' · <span style="color:#FFB020">sin llave del equipo</span>'):'')+'</small></span>'
           +lvSel(nv,'data-lv="'+i+'"'+(self?' disabled title="No puedes cambiar tu propio nivel"':''))+chips(plantasOf(u),'data-ui="'+i+'"'+(self?' disabled':''))
           +'<span style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="rdBtn sec" data-pw="'+i+'">Nueva contraseña</button>'+(self?'':'<button type="button" class="rdBtn sec" data-del="'+i+'">Dar de baja</button>')+'</span></div>'; }).join('')
@@ -161,7 +165,7 @@
     paint(); document.body.appendChild(a);
     function togglePl(arr,p){ if(p==='*') return arr.indexOf('*')>=0?[]:['*']; var x=arr.filter(function(v){return v!=='*';}), i=x.indexOf(p); if(i>=0) x.splice(i,1); else x.push(p); return x; }
     a.addEventListener('change',function(e){ var t=e.target;
-      if(t.dataset.lv){ var u=work[+t.dataset.lv]; u.nivel=+t.value; u.rol=u.nivel===1?'admin':u.nivel===4?'lector':'usuario'; if(u.nivel===1) u.plantas=['*']; dirty=true; paint(); }
+      if(t.dataset.lv){ var u=work[+t.dataset.lv]; u.nivel=+t.value; u.rol=u.nivel===1?'admin':u.nivel===4?'lector':u.nivel===5?'piso':'usuario'; if(u.nivel===1) u.plantas=['*']; dirty=true; paint(); }
       if(t.id==='rdLvN'){ NEW.nivel=+t.value; if(NEW.nivel===1) NEW.plantas=['*']; paint(); } });
     a.addEventListener('click',async function(e){ var b=e.target.closest('button'); if(!b) return;
       if(b.dataset.ui){ var u=work[+b.dataset.ui]; if(nivelOf(u)===1) return; u.plantas=togglePl(plantasOf(u),b.dataset.pl); dirty=true; paint(); return; }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#23282E">
+<title>Piso · Red DAIMAY</title>
+<script src="usuarios.js"></script><script src="acceso.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Red DAIMAY · menú del nivel 5 «Piso» (dic-2026): solo Recorrido de piso y Tomar tiempos. Ver build/piso.html */
+:root{--concreto:#E2E5E7;--losa:#F3F4F5;--grafito:#23282E;--texto:#1C2126;--tenue:#5E6873;--linea:#C9CED3;--rojo:#E1262D;
+  --tit:'Barlow Condensed','Arial Narrow',Arial,sans-serif;--txt:'IBM Plex Sans',system-ui,'Segoe UI',sans-serif;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{background:var(--concreto);color:var(--texto);font:16px/1.45 var(--txt);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.app{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto;max-width:560px;margin:0 auto}
+.top{background:var(--grafito);color:#fff;padding:calc(14px + env(safe-area-inset-top,0px)) 18px 14px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:2px;background:repeating-linear-gradient(90deg,var(--rojo) 0 9px,transparent 9px 15px)}
+.top small{color:#AEB6BF;font-size:13px;display:block}.top h1{font:600 30px/1.05 var(--tit);margin:2px 0 0}
+.cont{padding:22px 16px;display:grid;gap:14px;align-content:start}
+.losa{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center;background:var(--losa);border:2px solid var(--linea);border-radius:14px;padding:18px 16px;text-decoration:none;color:inherit;min-height:96px;touch-action:manipulation}
+.losa.pri{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.losa .ic{font-size:34px;text-align:center}.losa b{font:600 26px/1.05 var(--tit);display:block}.losa span span{font-size:14px;opacity:.85}
+.pie{padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));text-align:center}
+.pie button{background:none;border:1px solid var(--linea);border-radius:12px;padding:12px 18px;font-size:15px;cursor:pointer;min-height:48px;background:#fff}
+.aviso{background:rgba(242,194,0,.2);border-radius:12px;padding:10px 12px;font-size:14px;margin:0}
+</style></head>
+<body>
+<div class="app">
+  <header class="top"><small id="who">Red DAIMAY</small><h1 id="hola">Piso</h1></header>
+  <main class="cont" id="cont"></main>
+  <footer class="pie"><button id="bOut" type="button">Cerrar sesión</button></footer>
+</div>
+<script>
+(function(){
+'use strict';
+var P=window.RD_PERM, ME=window.RD_ME; if(!P||!ME) return;            // sin sesión: acceso.js muestra la pantalla de entrada
+var PLN={p1:'Planta 1',p2:'Planta 2',p4:'Plantas 3 y 4',p67:'Plantas 6 y 7',p8:'Planta 8',parras:'Parras'}, pl=P.list();
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+document.getElementById('who').textContent=pl.length?pl.map(function(p){return PLN[p];}).join(' · '):'Sin planta asignada';
+document.getElementById('hola').textContent='Hola, '+ME.nombre.split(' ')[0];
+document.getElementById('cont').innerHTML=pl.length?
+  '<a class="losa pri" href="recorrido.html"><span class="ic">↝</span><span><b>Recorrido de piso</b><span>Dibuja tu camino sobre el plano y marca paradas</span></span></a>'
+ +'<a class="losa" href="crono.html"><span class="ic">⏱</span><span><b>Tomar tiempos</b><span>Cronometra una operación con un dedo</span></span></a>'
+ :'<p class="aviso">Tu usuario no tiene plantas asignadas. Pide a tu administrador que te dé acceso a una planta.</p>';
+document.getElementById('bOut').addEventListener('click',function(){ try{ sessionStorage.removeItem('rd_user'); sessionStorage.removeItem('rd_k'); sessionStorage.removeItem('rd_tok'); }catch(_){} location.reload(); });
+})();
+</script>
+</body></html>
