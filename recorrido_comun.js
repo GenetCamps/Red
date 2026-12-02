@@ -2,7 +2,7 @@
    La usan recorrido.html (celular: dibuja el recorrido) y recorridos.html (computadora: importa y muestra el espagueti).
    Coordenadas del plano = metros del gemelo (x, z); en pantalla x → derecha, z → abajo, igual que el Reporte 2D.
    Formato del archivo (kind «recorrido», v 1):
-     { app:'red-daimay', kind:'recorrido', v:1, id, pl, area, nota, by, n, ini, fin, dur(ms),
+     { app:'red-daimay', kind:'recorrido', v:1, id, pl, area, nota, quien, turno, by, n, ini, fin, dur(ms),
        pts:[[x,z,t(ms),1?]...]   // 1 = empieza un trazo nuevo (se une con línea punteada al punto anterior)
        stops:[{i, p:[x,z], t0, t1, cls:'va'|'nva'|'des'|null, des:'espera'..., nota, cerca, dc}] } */
 (function () {
