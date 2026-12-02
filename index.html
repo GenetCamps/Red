@@ -1917,6 +1917,8 @@ function rhRender() { const el = document.getElementById('rdHome'); if (!el) ret
     body = `<div class="rh-piso"><div class="rh-saludo"><div><h1>${hola}</h1><p>${solo ? esc(ids.map(i => RDP.PL[i]).join(' · ')) : 'Elige qué vas a hacer en piso.'}</p></div>${modo}</div>
       <div class="rh-losas">
         ${edit ? `<a class="rh-losa pri cosido" href="crono.html"><span class="ic">⏱</span><span><b>Tomar tiempos</b><span class="d">Escribe la estación y la operación, y cronometra con un dedo</span></span></a>` : ''}
+        <a class="rh-losa cosido" href="recorrido.html"><span class="ic" style="--c:var(--rd-aviso)">↝</span><span><b>Recorrido de piso</b><span class="d">Dibuja tu camino sobre el plano, marca paradas y desperdicios</span></span></a>
+        ${edit ? `<a class="rh-losa" href="recorridos.html"><span class="ic" style="--c:var(--rd-info)">⇪</span><span><b>Importar recorridos</b><span class="d">Sube los archivos del celular y ve el espagueti con tiempos</span></span></a>` : ''}
         <button class="rh-losa" data-rh-plant="${ids[0] || ''}" data-rh-3d="1"><span class="ic" style="--c:var(--rd-info)">◉</span><span><b>Ver mi planta en 3D</b><span class="d">${RH_PH() ? 'Carga el gemelo completo; usa más datos y batería' : 'El gemelo con su yamazumi y análisis'}</span></span></button>
         <button class="rh-losa" data-rh-go="${esc(JSON.stringify({ to: 'plant', plant: ids[0] || '', ops: true }))}"><span class="ic" style="--c:var(--rd-ok)">▥</span><span><b>Yamazumi</b><span class="d">${crT ? `${crT} toma${crT === 1 ? '' : 's'} del celular por agregar` : 'Operaciones, balanceo y propuestas'}</span></span></button>
         ${solo ? '' : `<button class="rh-losa" data-rh-go="${esc(JSON.stringify({ to: 'acc' }))}"><span class="ic" style="--c:var(--rd-aviso)">✚</span><span><b>Acciones de mejora</b><span class="d">${open} abierta${open === 1 ? '' : 's'} en ${ids.length === 1 ? 'tu planta' : 'la red'}</span></span></button>`}
@@ -1935,7 +1937,7 @@ function rhRender() { const el = document.getElementById('rdHome'); if (!el) ret
         <div class="rh-caja"><h2>Actividad de hoy</h2>${log.length ? `<ul class="rh-act">${log.map(e => `<li><time>${esc(rhHora(e.at))} · ${esc(RDP.PL[e.pl] || e.pl || '')}</time><b>${esc(e.by || '')}</b> ${esc(e.t || '')}</li>`).join('')}</ul>` : '<p class="rh-vacio">Hoy nadie ha guardado cambios para todos.</p>'}${P && P.log ? '<button class="rh-b" data-rh-log="1">Ver toda la actividad</button>' : ''}</div>
         <div class="rh-caja"><h2>Accesos rápidos</h2><div class="rh-rap">${[
           ['map', 'Mapa de la red', !solo], ['mc', 'Mejora Continua', !solo], ['oee', 'Centro OEE', !solo], ['acc', 'Centro de acciones', !solo],
-          ['vx', 'Consola VSM · P4', !P || P.plant('p4')], ['parras', 'Consola VSM · Parras', !P || P.plant('parras')], ['vq', 'Consola VSM · P6-7', !P || P.plant('p67')], ['crono', 'Tomar tiempos', edit], ['users', 'Usuarios', P && P.admin]]
+          ['vx', 'Consola VSM · P4', !P || P.plant('p4')], ['parras', 'Consola VSM · Parras', !P || P.plant('parras')], ['vq', 'Consola VSM · P6-7', !P || P.plant('p67')], ['crono', 'Tomar tiempos', edit], ['recs', 'Importar recorridos', edit], ['users', 'Usuarios', P && P.admin]]
           .filter(x => x[2]).map(([k, l]) => `<button class="rh-b" data-rh-q="${k}">${l}</button>`).join('')}</div></div></aside></div>`;
   }
   el.innerHTML = body; el.classList.toggle('rh-m-piso', mode === 'piso'); }
@@ -1949,7 +1951,7 @@ function rhShow() { let el = document.getElementById('rdHome');
       if (d.rhMc) { rhHide(); try { MC.plant = d.rhMc; } catch (_) {} mcOpen('resumen'); return; }
       if (d.rhLog) { window.rdActividad && window.rdActividad(); return; }
       if (d.rhGo) { let t = null; try { t = JSON.parse(d.rhGo); } catch (_) {} if (!t) return; rhHide(); if (t.mc) { mcOpen(t.mc); return; } rdGo(t); return; }
-      if (d.rhQ) { const q = d.rhQ; if (q === 'crono') { location.href = 'crono.html'; return; } if (q === 'users') { window.RD_ACC && window.RD_ACC.admin && window.RD_ACC.admin(); return; }
+      if (d.rhQ) { const q = d.rhQ; if (q === 'crono') { location.href = 'crono.html'; return; } if (q === 'recs') { location.href = 'recorridos.html'; return; } if (q === 'users') { window.RD_ACC && window.RD_ACC.admin && window.RD_ACC.admin(); return; }
         rhHide(); if (q === 'map') { const r = document.querySelector('#jumps [data-j="red"]'); if (r) r.click(); return; } if (q === 'mc') { mcOpen(); return; } rdGo({ to: q === 'parras' ? 'vp' : q }); } }); }
   RH.on = true; window.__rdHome = true; el.hidden = false; document.body.classList.add('rh-on'); rhRender(); rhLoad(true).then(rhRender);
   const hb = document.getElementById('rhBtn'); if (hb) hb.setAttribute('aria-pressed', 'true'); setTimeout(() => dispatchEvent(new Event('resize')), 0); }
