@@ -1970,6 +1970,41 @@ function rhHide() { const el = document.getElementById('rdHome'); RH.on = false;
   addEventListener('resize', () => { if (RH.on) rhRender(); });
 }
 
+/* =================================================================== RECORRIDOS DE PISO → ESCENA 3D (dic-2026)
+   Cada recorrido importado en recorridos.html (localStorage rd_recorridos_imp_v1) crea solo un escenario «Recorrido: …» en el gemelo de su planta
+   (pl/<planta>/scenarios/rec_<id>) con un runner cuyas paradas, tiempos de parada y velocidad son los medidos. El tipo de vehículo (montacargas, tugger,
+   patín, hombre parado) se cambia en el panel del escenario. Si el escenario ya existe no se toca (se respetan los cambios). Solo usuarios que pueden editar. */
+const RR_FRAME = { p1: 'dwg_p1b', p2: 'pdf_parras', p4: 'dwg_p4', p67: 'pdf_parras', p8: 'dwg_v3', parras: 'pdf_parras' };
+const RR_COL = ['#FFB020', '#3FB27F', '#4C8DFF', '#FF5C8A', '#A77BFF', '#2FD3E0', '#FF8A3D', '#C4E04A'];
+function rrRunner(r) {
+  const pts = r.pts || [], st = (r.stops || []).slice().sort((a, b) => a.i - b.i), RD = window.RDREC, S = RD ? RD.stats(r) : null;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const stops = [];
+  if (pts[0]) stops.push({ p: [pts[0][0], pts[0][1]], dwell: 0, seg: 'aisle', label: 'Inicio', kind: 'otro' });
+  st.forEach((s, n) => stops.push({ p: [s.p[0], s.p[1]], dwell: Math.max(0, Math.round((s.t1 - s.t0) / 1000)), seg: 'aisle',
+    label: (s.act === 'carga' ? 'Cargando' : s.act === 'descarga' ? 'Descargando' : s.des ? (RD ? RD.despName(s.des) : s.des) : s.cls === 'nva' ? 'Otra tarea' : 'Parada ' + (n + 1)) + (s.cerca ? ' · ' + s.cerca : ''),
+    kind: s.act === 'carga' ? 'carga' : s.act === 'descarga' ? 'descarga' : 'otro' }));
+  const z = pts[pts.length - 1]; if (z && stops.length && dist(z, stops[stops.length - 1].p) > 2) stops.push({ p: [z[0], z[1]], dwell: 0, seg: 'aisle', label: 'Final', kind: 'otro' });
+  const kmh = S && S.speed ? Math.max(1, Math.min(25, Math.round(S.speed * 3.6 * 10) / 10)) : 6;
+  return { id: 'rr' + String(r.id).slice(-8), type: kmh < 4.5 ? 'homb' : 'mont', name: 'Recorrido ' + (r.area || ''), color: RR_COL[Math.abs(String(r.id).split('').reduce((h, c) => h + c.charCodeAt(0), 0)) % RR_COL.length], kmh, stops, rec: r.id }; }
+let RR_BUSY = false;
+async function rrSync() {
+  if (RR_BUSY || !DB || window.RD_RO || (window.RD_PERM && !window.RD_PERM.edit)) return; RR_BUSY = true;
+  try { let all = {}; try { all = JSON.parse(localStorage.getItem('rd_recorridos_imp_v1') || '{}') || {}; } catch (_) {}
+    if (!Object.keys(all).length) return;
+    if (!window.RDREC) await new Promise(res => { const s = document.createElement('script'); s.src = 'recorrido_comun.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+    for (const id of Object.keys(all)) { const r = all[id]; if (!r || !r.pl || !RR_FRAME[r.pl] || !Array.isArray(r.pts) || r.pts.length < 2) continue;
+      if (window.RD_PERM && !window.RD_PERM.plant(r.pl)) continue;
+      const path = 'pl/' + r.pl + '/scenarios/rec_' + id; let ex = false; try { ex = (await DB.doc(path).get()).exists; } catch (_) { continue; } if (ex) continue;
+      let base = null; try { const b = await DB.doc('pl/' + r.pl + '/scenarios/actual').get(); if (b.exists) base = b.data(); } catch (_) {}
+      const sc = base ? JSON.parse(JSON.stringify(base)) : { avail: 55.8, allow: 18, shiftH: 12, ref: 'hora', moves: {}, adds: [], dels: [] };
+      delete sc.rev; delete sc.by; delete sc.yz;
+      Object.assign(sc, { id: 'rec_' + id, name: 'Recorrido: ' + (r.area || 'sin nombre') + (r.ini ? ' · ' + String(r.ini).slice(0, 10) : ''), base: false, frame: RR_FRAME[r.pl], created: Date.now(), runners: [rrRunner(r)] });
+      await DB.doc(path).set(sc); toast('Escena 3D creada: ' + sc.name + ' (' + PL[r.pl].name + ')', 6000); } }
+  catch (e) { console.warn('recorridos → 3D:', e); } finally { RR_BUSY = false; } }
+setTimeout(rrSync, 2500); setInterval(rrSync, 30000);
+addEventListener('storage', e => { if (e.key === 'rd_recorridos_imp_v1') rrSync(); });
+
 /* Descarga de VSM completo en imagen (PNG) y PDF.
    window.RD_VSMX.png(svg, opt) / .pdf(svg, opt)
    - Usa el viewBox completo del SVG (no lo que se ve en pantalla), así el mapa sale entero aunque haya scroll.

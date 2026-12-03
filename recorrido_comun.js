@@ -148,6 +148,18 @@
     return S;
   }
 
+  /* línea de tiempo con acumulados: tramo, parada, tramo, parada… Cada fila trae lo que dura (t), los metros (d) y la sumatoria hasta el final de esa fila
+     (cumT total · cumW en movimiento · cumS detenido · cumD metros). Sirve igual para la tabla, el CSV y el resumen del celular. */
+  function timeline(r) {
+    const S = stats(r), st = (r.stops || []).slice().sort((a, b) => a.i - b.i), rows = []; let cT = 0, cW = 0, cS = 0, cD = 0, n = 0;
+    const add = row => { row.cumT = cT; row.cumW = cW; row.cumS = cS; row.cumD = cD; rows.push(row); };
+    st.forEach((s, i) => { const lg = S.legs[i] || { d: 0, t: 0 }; n++;
+      cT += lg.t; cW += lg.t; cD += lg.d; add({ k: 'leg', n, d: lg.d, t: lg.t, s: null });
+      const dur = Math.max(0, s.t1 - s.t0); cT += dur; cS += dur; add({ k: 'stop', n, d: 0, t: dur, s }); });
+    const last = S.legs[st.length]; if (last && (last.t > 500 || last.d > 1)) { cT += last.t; cW += last.t; cD += last.d; add({ k: 'fin', n: n + 1, d: last.d, t: last.t, s: null }); }
+    return { rows, tot: { T: cT, W: cW, S: cS, D: cD } };
+  }
+
   /* trazo y paradas listos para pintar (el visor y el celular usan lo mismo) */
   function traceParts(r) {
     const pts = r.pts || []; let solid = '', dash = '';
@@ -173,5 +185,5 @@
   }
   const fileName = r => { const d = new Date(r.ini || Date.now()), z = n => ('0' + n).slice(-2); return `recorrido_${r.pl}_${r.n || 'x'}_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`; };
 
-  window.RDREC = { NS, PLN, CLS, DESP, ACT, actName, stopName, clsOf, clsColor, clsName, despName, esc, f1, mmss, el, loadPlano, drawPlano, makeView, simplify, pathLen, near, stats, traceParts, stopMarker, encode, decode, fileName, dist2, COLOR_SIN };
+  window.RDREC = { NS, PLN, CLS, DESP, ACT, actName, stopName, clsOf, clsColor, clsName, despName, esc, f1, mmss, el, loadPlano, drawPlano, makeView, simplify, pathLen, near, stats, timeline, traceParts, stopMarker, encode, decode, fileName, dist2, COLOR_SIN };
 })();

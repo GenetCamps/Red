@@ -618,7 +618,7 @@
         <span class="clock" id="clock">00:00:00</span>
       </div>
       <div class="stats" id="scnTotals"></div>
-      <div class="addrow"><span>Agregar</span><button data-add="mont">+ Montacargas</button><button data-add="patin">+ Patín</button><button data-add="homb">+ Hombre parado</button></div>
+      <div class="addrow"><span>Agregar</span><button data-add="mont">+ Montacargas</button><button data-add="patin">+ Patín</button><button data-add="homb">+ Hombre parado</button><button data-add="tugg">+ Tugger</button></div>
       <div id="runners"></div>
       <div class="layer"><input type="checkbox" id="allStops" checked><label for="allStops">Mostrar paradas de todos los runners</label></div>
       <button id="trailsClear" class="wbtn">Limpiar espagueti en vivo</button>
@@ -1909,6 +1909,35 @@ function walkerCart(){
   const op=person('#3fa0ff'); op.position.set(-.35,0,0); op.userData.shL.rotation.z=.7; op.userData.shR.rotation.z=.7; g.add(cart,op);
   g.userData={wheels:[], walker:op, armsFixed:true}; return g;
 }
+
+function tugger(){
+  const g=new THREE.Group(), body=std('#d9381e',{roughness:.45,metalness:.25}), dark=std('#23272b',{roughness:.6,metalness:.3}), frame=std('#8e969e',{metalness:.6,roughness:.4});
+  const ch=new THREE.Mesh(UNIT,body); ch.scale.set(1.5,.55,.8); ch.position.set(.1,.45,0);
+  const hood=new THREE.Mesh(UNIT,body); hood.scale.set(.5,.45,.72); hood.position.set(.62,.92,0);
+  const back=new THREE.Mesh(UNIT,dark); back.scale.set(.12,.7,.76); back.position.set(-.5,1.05,0);
+  const seat=new THREE.Mesh(UNIT,dark); seat.scale.set(.42,.12,.6); seat.position.set(-.2,.78,0);
+  [ch,hood,back,seat].forEach(m=>{m.castShadow=true; g.add(m);});
+  const drv=person('#ff7a00'); drv.position.set(-.2,.55,0); drv.scale.setScalar(.95); drv.userData.hipL.rotation.z=1.4; drv.userData.hipR.rotation.z=1.4; drv.userData.shL.rotation.z=1.0; drv.userData.shR.rotation.z=1.0; g.add(drv);
+  for(const [x,z] of [[.45,.36],[.45,-.36],[-.5,.36],[-.5,-.36]]){ const p=new THREE.Mesh(UNIT,dark); p.scale.set(.05,1.15,.05); p.position.set(x,1.35,z); g.add(p); }
+  const roof=new THREE.Mesh(UNIT,dark); roof.scale.set(1.05,.05,.85); roof.position.set(-.02,1.95,0); g.add(roof);
+  const hitch=new THREE.Mesh(UNIT,frame); hitch.scale.set(.5,.05,.06); hitch.position.set(-.95,.32,0); g.add(hitch);
+  const wF=[wheel(.26,.2),wheel(.26,.2)], wR=[wheel(.26,.2),wheel(.26,.2)];
+  wF[0].position.set(.6,.26,.42); wF[1].position.set(.6,.26,-.42); wR[0].position.set(-.5,.26,.42); wR[1].position.set(-.5,.26,-.42); g.add(...wF,...wR);
+  const beacon=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.12,12), new THREE.MeshBasicMaterial({color:'#3b8cff'})); beacon.position.set(-.02,2.03,0); g.add(beacon);
+  const load=new THREE.Group(); g.add(load); const cw=[];
+  for(let i=0;i<2;i++){ const cx=-1.85-i*1.7, cart=new THREE.Group(); cart.position.set(cx,0,0);
+    const deck=new THREE.Mesh(UNIT,frame); deck.scale.set(1.45,.08,.82); deck.position.set(0,.32,0); cart.add(deck);
+    const bar=new THREE.Mesh(UNIT,frame); bar.scale.set(.5,.05,.06); bar.position.set(.95,.3,0); cart.add(bar);
+    for(const [x,z] of [[-.68,-.4],[-.68,.4],[.68,-.4],[.68,.4]]){ const p=new THREE.Mesh(UNIT,frame); p.scale.set(.03,.75,.03); p.position.set(x,.72,z); cart.add(p); }
+    const top=new THREE.Mesh(UNIT,frame); top.scale.set(1.4,.03,.78); top.position.set(0,1.1,0); cart.add(top);
+    for(const [x,y] of [[-.35,.5],[.35,.5],[-.35,.88],[.35,.88]]){ const b=new THREE.Mesh(UNIT,std(['#1f5fbf','#f2b705','#d23b2f'][(i+(x>0?1:0))%3])); b.scale.set(.58,.3,.7); b.position.set(x,y,0); b.castShadow=true; cart.add(b); }
+    for(const [x,z] of [[-.55,-.4],[-.55,.4],[.55,-.4],[.55,.4]]){ const w=wheel(.16,.1); w.position.set(x,.16,z); cart.add(w); cw.push(w); }
+    g.add(cart);
+    // la carga de cada carro se oculta/muestra con la del runner
+    cart.children.filter(c=>c.material && c.scale.y<.35 && c.position.y>.45 && c.position.y<.95 && c.scale.x>.5).forEach(c=>{ cart.remove(c); load.add(c); c.position.x+=cx; });
+  }
+  g.userData={wheels:[...wF,...wR,...cw], beacon, walker:null, load}; return g;
+}
 const G_run = layer('runners','Runners, rutas y espagueti', 'por escenario');
 const G_marks = new THREE.Group(); scene.add(G_marks);
 const TYPES={
@@ -1916,6 +1945,7 @@ const TYPES={
   mont:{ name:'Montacargas', short:'MC', make:forklift, kmh:10, kmhE:10, dwell:30 },
   patin:{ name:'Patín manual', short:'PT', make:palletJack, kmh:3, kmhE:3, dwell:30 },
   homb:{ name:'Hombre parado', short:'HP', make:walkerCart, kmh:3.6, kmhE:4.68, dwell:20 },
+  tugg:{ name:'Tugger', short:'TG', make:tugger, kmh:6, kmhE:6, dwell:60 },
 };
 const PALETTE=['#FFB020','#3FB27F','#4C8DFF','#FF5C8A','#A77BFF','#2FD3E0','#FF8A3D','#C4E04A','#F5E050','#FF5C5C','#7FD1AE','#8AA9FF'];
 const uid = p => p + Math.random().toString(36).slice(2,8) + Date.now().toString(36).slice(-3);
@@ -2230,12 +2260,13 @@ function renderScenarioUI(){
     const st=statsOf(r), editing=(tool==='edit'&&editRid===r.id);
     const el=document.createElement('div'); el.className='runner'+(editing?' editing':'');
     el.innerHTML=`<div class="runner-h"><span class="dot" style="background:${r.color}"></span>
-        <input class="rname" aria-label="Nombre" value="${esc(r.name)}"><span class="rtype">${TYPES[r.type].short}</span></div>
+        <input class="rname" aria-label="Nombre" value="${esc(r.name)}"><select class="rtsel" aria-label="Tipo de vehículo" style="background:var(--raise);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:11px;max-width:120px">${Object.keys(TYPES).map(k=>`<option value="${k}" ${k===r.type?'selected':''}>${TYPES[k].name}</option>`).join('')}</select></div>
       <div class="runner-btns"><button data-a="edit" class="${editing?'on':''}">${editing?'Terminar edición':'Editar ruta'}</button><button data-a="follow">Seguir</button><button data-a="dup">Duplicar</button><button data-a="del" class="danger">Quitar</button></div>
       <div class="row"><label>Velocidad km/h</label><input data-a="kmh" type="number" min="1" max="20" step=".5" value="${r.kmh}"></div>
       <div class="stats"><div class="stat"><small>Ciclo (m)</small><span>${fmtN(st.len,1)}</span></div><div class="stat"><small>Ciclo</small><span>${fmtMS(st.cycle)}</span></div><div class="stat"><small>m / hora ${st.byDemand?'(demanda)':'(máx.)'}</small><span>${fmtN(st.mph)}</span></div></div>
       <p class="note">${st.n} paradas · traslado ${fmtMS(st.travel)} + paradas ${fmtMS(st.dwell)} · ${st.loops>1?st.loops+' vueltas/circuito · ':''}${st.byDemand?fmtN(st.req,1)+' vueltas/h requeridas de '+fmtN(st.capV,1)+' posibles':'hasta '+fmtN(st.capV,1)+' vueltas/h'}${st.sat!==null?' · saturación '+fmtN(st.sat*100,0)+'%':''}</p>`;
     el.querySelector('.rname').addEventListener('change',e=>{ r.name=e.target.value.trim()||r.name; changed('meta'); });
+    el.querySelector('.rtsel').addEventListener('change',e=>{ const v=e.target.value; if(!TYPES[v]) return; r.type=v; r.kmh=TYPES[v].kmh; delete r.kmhE; const R=RT.get(r.id); if(R){ if(R.arrows){ scene.remove(R.arrows); R.arrows=null; } if(followR===R) setMode('orbit'); disposeRT(R); RT.delete(r.id); } changed('runners'); });
     el.querySelector('[data-a=kmh]').addEventListener('change',e=>{ r.kmh=Math.max(.5,Math.min(25,+e.target.value||r.kmh)); changed('runners'); });
     el.querySelector('[data-a=edit]').addEventListener('click',()=>{ if(editing) setTool('info'); else { editRid=r.id; editSel=r.stops.length-1; setTool('edit'); } });
     el.querySelector('[data-a=follow]').addEventListener('click',()=>{ const R=RT.get(r.id); if(R?.P) setMode('follow',R); });
@@ -3657,7 +3688,7 @@ function onClick(e){
       routeObj=polyLine(r.pts,'#8fb6ff',.16); scene.add(routeObj);
       const mid=r.pts[Math.floor(r.pts.length/2)]; addTag(new THREE.Vector3(mid[0],.6,mid[1]), r.len.toFixed(1)+' m','rt');
       const t=type=>fmtMS(r.len/(TYPES[type].kmh/3.6));
-      $('#toolbox').innerHTML=`<b>Ruta por pasillos: ${r.len.toFixed(1)} m</b> <span class="mono">MC ${t('mont')} · PT ${t('patin')} · HP ${t('homb')}</span> Crear runner: <button data-nt="mont">Montacargas</button><button data-nt="patin">Patín</button><button data-nt="homb">Hombre parado</button>`;
+      $('#toolbox').innerHTML=`<b>Ruta por pasillos: ${r.len.toFixed(1)} m</b> <span class="mono">MC ${t('mont')} · PT ${t('patin')} · HP ${t('homb')} · TG ${t('tugg')}</span> Crear runner: <button data-nt="mont">Montacargas</button><button data-nt="patin">Patín</button><button data-nt="homb">Hombre parado</button><button data-nt="tugg">Tugger</button>`;
       const A=routeClicks[0], Bp=routeClicks[1];
       document.querySelectorAll('[data-nt]').forEach(b=>b.addEventListener('click',()=>{ const type=b.dataset.nt; addRunner(type); const rr=editRunner(); rr.stops=[{p:A.map(v=>+v.toFixed(2)),dwell:TYPES[type].dwell,seg:'aisle',label:''},{p:Bp.map(v=>+v.toFixed(2)),dwell:TYPES[type].dwell,seg:'aisle',label:''}]; editSel=1; changed('runners'); setTool('edit'); }));
     }
@@ -4690,7 +4721,32 @@ function toyWalkerCart(){
   g.add(cart,op,blob(2.4,1.3));
   g.userData={wheels:[], walker:op, armsFixed:true, stripe:bins, toy:true}; return g;
 }
-['mont','patin','homb'].forEach(k=>{ if(TYPES[k]) OPS_MAKE_ENG[k]=TYPES[k].make; }); Object.assign(OPS_MAKE_TOY,{mont:toyForklift,patin:toyPalletJack,homb:toyWalkerCart});
+
+function toyTugger(){
+  const g=new THREE.Group(), stripe=std('#2563eb',{roughness:.4}), cartCol=std('#9aa7b8',{roughness:.35,metalness:.4});
+  g.add(mesh(rb(1.5,.5,.86,.14),TOY.body,.1,.5,0));
+  g.add(mesh(rb(.5,.45,.76,.12),TOY.body,.62,.95,0));
+  g.add(mesh(rb(1.52,.08,.88,.04),stripe,.1,.64,0,false));
+  g.add(mesh(rb(.14,.7,.8,.05),TOY.navy,-.5,1.05,0));
+  g.add(mesh(rb(.45,.12,.62,.05),TOY.navy,-.2,.8,0));
+  for(const [x,z] of [[.45,.38],[.45,-.38],[-.5,.38],[-.5,-.38]]) g.add(mesh(new THREE.CylinderGeometry(.035,.035,1.15,10),TOY.navy,x,1.4,z));
+  g.add(mesh(rb(1.1,.07,.9,.03),TOY.body,-.02,1.98,0));
+  const drv=toyPerson('#ff7a1a'); drv.position.set(-.2,.58,0); drv.userData.hipL.rotation.z=1.45; drv.userData.hipR.rotation.z=1.45; drv.userData.shL.rotation.z=1.05; drv.userData.shR.rotation.z=1.05; g.add(drv);
+  const wF=[toyWheel(.27,.22),toyWheel(.27,.22)], wR=[toyWheel(.27,.22),toyWheel(.27,.22)];
+  wF[0].position.set(.6,.27,.44); wF[1].position.set(.6,.27,-.44); wR[0].position.set(-.5,.27,.44); wR[1].position.set(-.5,.27,-.44); g.add(...wF,...wR);
+  const beacon=toyBeacon('#ff9f1a'); beacon.position.set(-.02,2.05,0); g.add(beacon);
+  const load=new THREE.Group(); g.add(load); const cw=[];
+  for(let i=0;i<2;i++){ const cx=-1.85-i*1.7;
+    g.add(mesh(rb(1.45,.09,.84,.03),cartCol,cx,.32,0)); g.add(mesh(rb(.5,.05,.06,.02),TOY.steel,cx+.95,.3,0));
+    for(const [x,z] of [[-.68,-.4],[-.68,.4],[.68,-.4],[.68,.4]]) g.add(mesh(new THREE.CylinderGeometry(.025,.025,.78,8),cartCol,cx+x,.72,z));
+    g.add(mesh(rb(1.42,.04,.8,.02),cartCol,cx,1.12,0));
+    for(const [x,y] of [[-.35,.52],[.35,.52],[-.35,.9],[.35,.9]]) load.add(mesh(rb(.58,.32,.7,.06),stripe,cx+x,y,0));
+    for(const [x,z] of [[-.55,-.4],[-.55,.4],[.55,-.4],[.55,.4]]){ const w=toyWheel(.17,.12); w.position.set(cx+x,.17,z); g.add(w); cw.push(w); }
+  }
+  g.add(blob(6.2,1.5));
+  g.userData={wheels:[...wF,...wR,...cw], beacon2:beacon, load, stripe, walker:null, toy:true}; return g;
+}
+['mont','patin','homb','tugg'].forEach(k=>{ if(TYPES[k]) OPS_MAKE_ENG[k]=TYPES[k].make; }); Object.assign(OPS_MAKE_TOY,{mont:toyForklift,patin:toyPalletJack,homb:toyWalkerCart,tugg:toyTugger});
 
 /* ---------- animación de vehículos, flechas de flujo y paradas ---------- */
 const _arrowGeo=(()=>{ const s=new THREE.Shape(); s.moveTo(.55,0); s.lineTo(-.35,.38); s.lineTo(-.15,0); s.lineTo(-.35,-.38); s.closePath(); return new THREE.ShapeGeometry(s).rotateX(-Math.PI/2).rotateY(0); })();
