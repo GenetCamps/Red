@@ -42,7 +42,7 @@ document.getElementById('cont').innerHTML=pl.length?
   '<a class="losa pri" href="recorrido.html"><span class="ic">↝</span><span><b>Recorrido de piso</b><span>Dibuja tu camino sobre el plano y marca paradas</span></span></a>'
  +'<a class="losa" href="crono.html"><span class="ic">⏱</span><span><b>Tomar tiempos</b><span>Cronometra una operación con un dedo</span></span></a>'
  :'<p class="aviso">Tu usuario no tiene plantas asignadas. Pide a tu administrador que te dé acceso a una planta.</p>';
-document.getElementById('bOut').addEventListener('click',function(){ try{ sessionStorage.removeItem('rd_user'); sessionStorage.removeItem('rd_k'); sessionStorage.removeItem('rd_tok'); }catch(_){} location.reload(); });
+document.getElementById('bOut').addEventListener('click',function(){ try{ sessionStorage.removeItem('rd_user'); sessionStorage.removeItem('rd_k'); sessionStorage.removeItem('rd_tok'); localStorage.removeItem('rd_user_p'); }catch(_){} location.reload(); });
 })();
 </script>
 </body></html>

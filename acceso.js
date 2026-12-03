@@ -25,6 +25,9 @@
         if(/^vx\//.test(k)) return has('p4'); if(/^vp\//.test(k)) return has('parras'); if(/^vq\//.test(k)) return has('p67'); return false; } };
   }
   // ---------- se aplica en la red, en cada gemelo y en las consolas (aunque estén dentro del hub)
+  var BASE=(document.currentScript&&document.currentScript.src||'').replace(/acceso\.js.*$/,''), PKEY='rd_user_p', VER='acceso 2026-12-03';
+  // la sesión también se guarda 12 h en el teléfono: los navegadores de WhatsApp/Teams/correo abren cada enlace en una pestaña nueva y sin esto pedían la contraseña en cada página
+  try{ if(!sessionStorage.getItem(SKEY)){ var _b=JSON.parse(localStorage.getItem(PKEY)||'null'); if(_b&&_b.u&&_b.exp>Date.now()) sessionStorage.setItem(SKEY,JSON.stringify(_b.u)); else if(_b) localStorage.removeItem(PKEY); } }catch(_){}
   var _s=null; try{ _s=JSON.parse(sessionStorage.getItem(SKEY)||'null'); }catch(_){}
   if(_s){ window.RD_PERM=perm(_s); var P0=window.RD_PERM, css0='';
     if(!P0.edit){ window.RD_RO=true; css0+='[data-tool="move"],[data-tool="edit"],#oEdit,#edp,#edSave,#edReset,#edDel,#adAdd,#drEd,#drAd{display:none!important}'; }
@@ -112,6 +115,11 @@
   if(me && PAGE && PAGE!=='index' && PLANTAS.some(function(x){return x[0]===PAGE;}) && !window.RD_PERM.plant(PAGE)){
     document.addEventListener('DOMContentLoaded',function(){ css(); var g=document.createElement('div'); g.id='rdGate'; g.innerHTML='<div class="rdBox"><h1>Sin <i>acceso</i></h1><p>Tu usuario no tiene permiso para esta planta.</p><a class="rdBtn" style="display:block;text-align:center;text-decoration:none" href="index.html">Ir a mis plantas</a></div>'; document.body.appendChild(g); }); }
 
+  // baja el usuarios.js actual saltándose la copia que el teléfono o la red guardaron (GitHub Pages tarda en actualizar y Android guarda de más)
+  function refresh(){ return fetch(BASE+'usuarios.js?_='+Date.now(),{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(s){
+      var w={}; new Function('window',s)(w); if(!Array.isArray(w.RD_USERS)||!w.RD_USERS.length) return false;
+      var antes=JSON.stringify(window.RD_USERS||[]); window.RD_USERS=w.RD_USERS; if(w.RD_USERS_AT) window.RD_USERS_AT=w.RD_USERS_AT; if(w.RD_TEAM) window.RD_TEAM=w.RD_TEAM;
+      list=users(); return JSON.stringify(w.RD_USERS)!==antes; }).catch(function(){ return false; }); }
   function gate(){
     css();
     var first=!list.length, g=document.createElement('div'); g.id='rdGate';
@@ -119,22 +127,34 @@
       +(first?'<p>Primer uso: crea la cuenta del administrador. Al terminar se descarga <b>usuarios.js</b>; súbelo al repositorio para que el acceso quede activo para todos.</p>'
             +'<label for="rdNom">Nombre</label><input id="rdNom" required maxlength="60">'
           :'<p>Entra con tu número de empleado y tu contraseña.</p>')
-      +'<label for="rdNum">Número de empleado</label><input id="rdNum" required inputmode="numeric" autocomplete="username" maxlength="20">'
-      +'<label for="rdPas">Contraseña</label><input id="rdPas" type="password" required minlength="'+(first?8:1)+'" autocomplete="'+(first?'new-password':'current-password')+'">'
-      +'<div class="rdErr" id="rdErr" role="alert"></div><button class="rdBtn">'+(first?'Crear administrador y entrar':'Entrar')+'</button></form>';
+      +'<label for="rdNum">Número de empleado</label><input id="rdNum" required inputmode="numeric" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20">'
+      +'<label for="rdPas">Contraseña</label><input id="rdPas" type="password" required minlength="'+(first?8:1)+'" autocomplete="'+(first?'new-password':'current-password')+'" autocapitalize="off" autocorrect="off" spellcheck="false">'
+      +'<div class="rdErr" id="rdErr" role="alert"></div><button class="rdBtn">'+(first?'Crear administrador y entrar':'Entrar')+'</button>'
+      +'<details style="margin-top:12px;font-size:12.5px;opacity:.8"><summary>¿No puedes entrar?</summary><p style="margin:6px 0 0">Revisa que tu número de empleado sea el correcto y escribe la contraseña sin espacios. Si acabas de recibir tu usuario, espera un par de minutos y vuelve a intentar. Si sigue igual, manda captura de esto a tu administrador:<br><code id="rdDiag" style="word-break:break-all"></code></p></details></form>';
+    var dg=function(){ var d=g.querySelector('#rdDiag'); if(d) d.textContent=VER+' · usuarios cargados: '+list.length+' · cripto: '+((window.crypto&&crypto.subtle)?'sí':'NO')+' · '+(navigator.onLine?'con red':'sin red')+' · '+(navigator.userAgent.match(/(Android [\d.]+|iPhone OS [\d_]+|CPU OS [\d_]+)/)||['?'])[0]+' · '+(/FBAN|FBAV|Instagram|WhatsApp|Teams|Line\//i.test(navigator.userAgent)?'navegador interno':'navegador'); }; dg();
+    refresh().then(function(ch){ if(ch&&first&&list.length){ g.remove(); gate(); } else if(ch) dg(); });
     var mount=function(){document.body.appendChild(g);g.querySelector(first?'#rdNom':'#rdNum').focus();};
     document.body?mount():document.addEventListener('DOMContentLoaded',mount);
     g.querySelector('form').addEventListener('submit',async function(e){
-      e.preventDefault(); var err=g.querySelector('#rdErr'), n=g.querySelector('#rdNum').value.trim(), p=g.querySelector('#rdPas').value;
-      if(!window.crypto||!crypto.subtle){err.textContent='Este navegador no permite verificar contraseñas aquí. Abre el sitio por https o desde un servidor local.';return;}
+      e.preventDefault(); var err=g.querySelector('#rdErr'), btn=g.querySelector('.rdBtn'), n=g.querySelector('#rdNum').value.replace(/\s+/g,''), p=g.querySelector('#rdPas').value;
+      if(!window.crypto||!crypto.subtle){err.textContent='Este navegador no permite verificar contraseñas aquí. Abre el enlace en Chrome o Safari (no desde WhatsApp, Teams o correo) con https.';return;}
+      var txt=btn.textContent; btn.disabled=true; err.style.color=''; err.textContent=first?'':'Verificando… en teléfonos lentos puede tardar unos segundos.'; btn.textContent='Verificando…';
+      var fin=function(m){ err.style.color=''; err.textContent=m; btn.disabled=false; btn.textContent=txt; dg(); };
       try{
         var u;
         if(first){ u=await mkUser(n,g.querySelector('#rdNom').value,1,['*'],p,null); list=[u]; setDraft(list); download(list,null); }
-        else{ u=list.find(function(x){return x.n===n;}); if(!u||(await derive(p,u.salt))!==u.hash){err.textContent='Número de empleado o contraseña incorrectos.';return;} }
+        else{
+          // el teclado de Android a veces agrega un espacio al final: se prueba con y sin él; y si el teléfono tenía un usuarios.js viejo se baja el actual y se reintenta
+          var cand=p===p.trim()?[p]:[p,p.trim()], find=function(){ return list.find(function(x){return x.n===n;})||list.find(function(x){return String(x.n).toLowerCase()===n.toLowerCase();}); };
+          var chk=async function(){ var w=find(); if(!w) return null; for(var i=0;i<cand.length;i++){ if((await derive(cand[i],w.salt))===w.hash) return {u:w,p:cand[i]}; } return null; };
+          var ok=await chk(); if(!ok){ await refresh(); ok=await chk(); }
+          if(!ok){ fin(find()?'La contraseña no es correcta. Revísala (sin espacios al inicio o al final).':'No encontramos ese número de empleado. Revísalo, o espera unos minutos si tu usuario es nuevo.'); return; }
+          u=ok.u; p=ok.p; }
         await openTeam(u,p);
-        sessionStorage.setItem(SKEY,JSON.stringify({n:u.n,nombre:u.nombre,rol:u.rol,nivel:nivelOf(u),plantas:plantasOf(u)}));
+        var ses={n:u.n,nombre:u.nombre,rol:u.rol,nivel:nivelOf(u),plantas:plantasOf(u)};
+        sessionStorage.setItem(SKEY,JSON.stringify(ses)); try{ localStorage.setItem(PKEY,JSON.stringify({u:ses,exp:Date.now()+12*3600*1000})); }catch(_){}
         location.reload();
-      }catch(x){err.textContent='No se pudo verificar ('+(x&&x.message||x)+').';}
+      }catch(x){fin('No se pudo verificar ('+(x&&x.message||x)+'). Cierra la página y vuelve a abrirla en Chrome o Safari.');}
     });
   }
 
@@ -213,7 +233,7 @@
     b.addEventListener('click',function(){m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden));});
     document.addEventListener('click',function(e){if(!w.contains(e.target))m.hidden=true;});
     m.addEventListener('click',function(e){var x=e.target.closest('[data-a]');if(!x)return;m.hidden=true;
-      if(x.dataset.a==='out'){try{sessionStorage.removeItem(SKEY);sessionStorage.removeItem(KK);sessionStorage.removeItem(TOK);}catch(_){}location.reload();}
+      if(x.dataset.a==='out'){try{sessionStorage.removeItem(SKEY);sessionStorage.removeItem(KK);sessionStorage.removeItem(TOK);localStorage.removeItem(PKEY);}catch(_){}location.reload();}
       if(x.dataset.a==='adm')admin(); if(x.dataset.a==='pw')myPass(); if(x.dataset.a==='log'&&window.rdActividad)window.rdActividad();});
   }
   window.RD_ACC={ NIV:NIV, PLANTAS:PLANTAS, admin:function(){ if(window.RD_PERM&&window.RD_PERM.admin) admin(); } };
