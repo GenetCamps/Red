@@ -4,7 +4,7 @@
    Motivo propio: el pespunte de los asientos como separador y como marca de «aquí hay algo nuevo».
    Solo presentación: se carga después de fase1.css y barra.css. Para regresar, quita su <link> en index.html.
    ===================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+/* la fuente se carga desde el link de index.html sin frenar el pintado: un @import aqui bloqueaba la pantalla si Google no responde */
 :root{
   --rd-concreto:#E2E5E7; --rd-losa:#F3F4F5; --rd-grafito:#23282E; --rd-grafito2:#323941; --rd-grafito3:#141920;
   --rd-texto:#1C2126; --rd-tenue:#5E6873; --rd-linea:#C9CED3;

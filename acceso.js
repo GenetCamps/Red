@@ -33,6 +33,24 @@
     if(!P0.edit){ window.RD_RO=true; css0+='[data-tool="move"],[data-tool="edit"],#oEdit,#edp,#edSave,#edReset,#edDel,#adAdd,#drEd,#drAd{display:none!important}'; }
     if(P0.solo) css0+='[data-k="acc"],[data-k="accres"],[data-k="propacc"],[data-k="tovsm"],[data-bk="pub"]{display:none!important}';
     if(css0){ var st0=document.createElement('style'); st0.textContent=css0; (document.head||document.documentElement).appendChild(st0); } }
+  // ---------- que una página que no arranca no se quede en blanco: se destraban las fuentes de Google y se muestra el porqué (dic-2026)
+  if(window.parent===window) (function(){
+    var uaS=(navigator.userAgent.match(/(Android [\d.]+|iPhone OS [\d_]+|CPU OS [\d_]+)/)||['?'])[0]+' · '+(navigator.userAgent.match(/(SamsungBrowser|MiuiBrowser|HuaweiBrowser|UCBrowser|EdgA|Chrome|Version)\/[\d.]+/)||['?'])[0], lastErr='', shown=false;
+    var unblock=function(){ try{ [].slice.call(document.querySelectorAll('link[rel=stylesheet][href*="fonts.googleapis"]')).forEach(function(l){ if(!l.sheet) l.parentNode.removeChild(l); }); }catch(_){} };
+    var banner=function(t){ if(shown) return; shown=true; var go=function(){ var d=document.createElement('div'); d.id='rdBoot'; d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#fff7d6;color:#1C2126;font:14px/1.4 system-ui,sans-serif;padding:12px 14px;border-top:3px solid #E1262D;max-height:70vh;overflow:auto';
+      d.innerHTML='<b>La página no pudo iniciar bien</b><br>'+t+'<br><a href="piso.html" style="display:inline-block;margin:8px 8px 4px 0;padding:8px 12px;background:#E1262D;color:#fff;border-radius:8px;text-decoration:none">Ir al menú de piso</a><button type="button" id="rdBootRe" style="padding:8px 12px;border:1px solid #999;border-radius:8px;background:#fff">Reintentar</button><br><small style="word-break:break-all;color:#555">'+esc0(VER0+' · '+uaS+(lastErr?' · '+lastErr:'')+' · '+(navigator.onLine?'con red':'sin red'))+'</small>';
+      (document.body||document.documentElement).appendChild(d); var b=document.getElementById('rdBootRe'); if(b) b.onclick=function(){ location.reload(); }; }; document.body?go():document.addEventListener('DOMContentLoaded',go); };
+    var esc0=function(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }, VER0='acceso 2026-12-03b';
+    window.addEventListener('error',function(e){ if(e&&e.message) lastErr=String(e.message).slice(0,160)+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||0); });
+    window.addEventListener('unhandledrejection',function(e){ var r=e&&e.reason; if(r) lastErr='promesa: '+String(r.message||r).slice(0,140); });
+    setTimeout(unblock,3000); setTimeout(unblock,8000);                   // si Google no responde, la página sigue sin sus fuentes
+    document.addEventListener('DOMContentLoaded',function(){
+      var im=document.querySelector('script[type=importmap]');
+      if(im && !(window.HTMLScriptElement&&HTMLScriptElement.supports&&HTMLScriptElement.supports('importmap'))) banner('Este navegador es muy viejo para mostrar los gemelos 3D (falta compatibilidad con módulos modernos). Actualiza <b>Chrome</b> y <b>Android System WebView</b> desde Play Store, o abre el enlace en otro navegador.');
+    });
+    addEventListener('load',function(){ setTimeout(function(){ var b=document.body; if(!b||document.getElementById('rdGate')||document.getElementById('rdBoot')) return;
+      var vis=(b.innerText||'').replace(/\s+/g,'').length; if(vis<30) banner('La página cargó pero no mostró nada'+(lastErr?'.':' (puede ser una red que bloquea algún servicio o un navegador viejo).')+' Prueba con Chrome actualizado o con otra red.'); },9000); });
+  })();
   if(window.parent!==window) return;                       // dentro del hub: ya pasó por el acceso
   var hex=function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');};
   var unhex=function(h){var a=new Uint8Array(h.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;};
