@@ -91,6 +91,29 @@ details .campo{margin-bottom:12px}details .campo input{background:#fff}
 .cls3 button[aria-pressed="true"]{border-color:var(--grafito);background:var(--grafito);color:#fff}
 .sheet .chips button{min-height:40px;padding:6px 12px;font-size:14px}
 .sheet input{background:#fff;border:2px solid var(--linea);border-radius:12px;padding:10px 12px;font-size:16px;min-height:48px;width:100%}
+/* ---- fase 1: pantalla del piso (solo reloj y botones grandes) ---- */
+.app.run{background:#161b20;color:#fff;min-height:100dvh}.app.run .top{display:none}
+.app.run .cont{padding:calc(16px + env(safe-area-inset-top,0px)) 14px 10px;gap:14px;align-content:start}
+.app.run .go{background:#0e1318;border-top:1px solid #27323e}
+.app.run .btn{background:#1b232b;border-color:#34414d;color:#fff}
+.rt{text-align:center;display:grid;gap:2px}.rt b{font:700 88px/1 var(--tit);font-variant-numeric:tabular-nums}.rt small{color:#a9b3bd;font-size:14px}
+.rst{text-align:center;font:600 26px var(--tit);color:#9ad7ff;font-variant-numeric:tabular-nums}.rst small{font:400 15px var(--txt);color:#a9b3bd}
+.big{width:100%;min-height:128px;border:0;border-radius:20px;font:700 44px var(--tit);letter-spacing:.02em;color:#fff;cursor:pointer;touch-action:manipulation}
+.big.rojo{background:var(--rojo)}.big.rojo:active{background:var(--rojo-osc)}.big.verde{background:#2FA84F;min-height:96px}.big.verde:active{background:#23823b}
+.rhelp{text-align:center;color:#a9b3bd;font-size:15px;margin:0}
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tp{min-height:92px;border-radius:16px;border:3px solid transparent;color:#fff;font:700 27px/1.05 var(--tit);cursor:pointer;touch-action:manipulation;padding:6px}
+.tp.full{grid-column:1/-1;min-height:70px}.t-carga{background:#2FA84F}.t-descarga{background:#1B8AA8}.t-espera{background:#C77700}.t-otra{background:#2F6FD6}.t-des{background:#B71D23}
+.tp[aria-pressed="true"]{border-color:#fff;box-shadow:0 0 0 4px #FFB020}.tp[aria-pressed="false"]{opacity:.78}
+.dk button{background:#1b232b;border:1px solid #34414d;color:#fff}.dk button[aria-pressed="true"]{background:#fff;color:#161b20}
+details.dk{background:#1b232b}details.dk input{background:#0e1318;border-color:#34414d;color:#fff}
+.lnk.dk{color:#9ad7ff;justify-self:center}
+.cnt{display:flex;align-items:center;color:#a9b3bd;gap:6px;font-size:16px}.cnt b{font:700 30px var(--tit);color:#fff}
+.hk.hw{text-align:left;min-width:120px}.hk.hw b{font-size:24px}
+.rv{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;background:var(--losa);border-radius:12px;padding:10px 12px}
+.rv b{font:600 20px var(--tit);display:block}.rv small{color:var(--tenue);font-size:12.5px}
+.rv label{font-size:12px;color:var(--tenue);display:grid;gap:2px;text-align:center}.rv input{width:78px;min-height:46px;border:2px solid var(--linea);border-radius:10px;font-size:18px;text-align:center}
+.rv button{width:46px;height:46px;border:1px solid var(--linea);border-radius:10px;background:#fff;font-size:22px;cursor:pointer}
 </style></head>
 <body>
 <div class="app" id="app">
@@ -118,16 +141,16 @@ var R=null, PL=null, V=null, mode='draw', view='setup', tick=null, wake=null, ra
 var L={}; // capas del plano
 
 /* ---------- inicio ---------- */
-function setup(){ view='setup'; app.classList.remove('recv'); stopTick(); tit.textContent='Recorrido de piso';
-  var pend=load(AK,null), H=load(HK,[]).slice().reverse();
-  cont.innerHTML=(pend?'<div class="aviso"><b>Tienes un recorrido sin terminar</b><br>'+esc(pend.area)+' · '+esc(C.PLN[pend.pl])+' · '+Math.round(C.pathLen(pend.pts))+' m<div class="fila" style="margin-top:10px"><button class="btn pri" id="bCont" type="button" style="min-height:46px">Continuar</button><button class="btn" id="bDesc" type="button" style="min-height:46px">Descartar</button></div></div>':'')
+function setup(){ view='setup'; app.classList.remove('recv'); app.classList.remove('run'); stopTick(); tit.textContent='Recorrido de piso';
+  var pend=load(AK,null); if(pend&&!pend.way){ save(AK,null); pend=null; } var H=load(HK,[]).slice().reverse();
+  cont.innerHTML=(pend?'<div class="aviso"><b>Tienes un recorrido sin terminar</b><br>'+esc(pend.area)+' · '+esc(C.PLN[pend.pl])+' · '+(pend.st==='map'||pend.st==='rev'?'por ubicar en el plano':'en curso')+'<div class="fila" style="margin-top:10px"><button class="btn pri" id="bCont" type="button" style="min-height:46px">Continuar</button><button class="btn" id="bDesc" type="button" style="min-height:46px">Descartar</button></div></div>':'')
     +(plants.length>1?'<div class="campo"><label>Planta</label><div class="chips" id="pls">'+plants.map(function(p){return '<button type="button" data-pl="'+p+'" aria-pressed="'+(p===S.pl)+'">'+C.PLN[p]+'</button>';}).join('')+'</div></div>':'')
     +'<div class="campo"><label for="iA">Área o línea que vas a recorrer</label><input id="iA" autocomplete="off" value="'+esc(S.area)+'" placeholder="Por ejemplo Línea 3 · surtido de material"></div>'
     +'<details><summary>Más datos (opcional)</summary><div class="campo"><label for="iNm">Nombre de quien recorre</label><input id="iNm" autocomplete="off" value="'+esc(S.nombre)+'" placeholder="Nombre"></div><div class="campo"><label for="iT">Turno</label><select id="iT">'+['','1°','2°','3°'].map(function(v){return '<option value="'+v+'"'+(S.turno===v?' selected':'')+'>'+(v||'Sin indicar')+'</option>';}).join('')+'</select></div><div class="campo"><label for="iN">Qué quieres medir</label><input id="iN" autocomplete="off" value="'+esc(S.nota)+'" placeholder="Por ejemplo traslado de tarimas de recibo a línea"></div></details>'
-    +'<ul class="tips"><li>Antes de empezar, acerca el plano a donde estás parado.</li><li><b>Un dedo dibuja</b> el camino mientras caminas; <b>dos dedos</b> mueven y acercan el plano.</li><li>Toca <b>Parada</b> cada vez que te detengas y di qué pasó.</li><li>Al terminar se genera un archivo: mándaselo a tu administrador.</li></ul>'
+    +'<ul class="tips"><li><b>1.</b> Toca <b>INICIAR</b> y guarda el teléfono: el reloj corre solo mientras manejas.</li><li><b>2.</b> Cada vez que te detengas toca <b>ME DETUVE</b>, di qué haces (cargando, descargando, esperando…) y al terminar toca <b>SEGUIR</b>.</li><li><b>3.</b> Al llegar toca <b>Terminar</b>. Ya estacionado, marca en el plano por dónde fuiste (también puedes hacerlo en cada parada).</li></ul>'
     +'<p class="err" id="err" role="alert"></p>'
     +'<div class="grupo">Tus recorridos en este teléfono</div>'+(H.length?H.map(function(x,i){var r=x.rec;return '<button class="rec" type="button" data-h="'+(H.length-1-i)+'"><span><b>'+esc(r.area)+'</b><small>'+esc(C.PLN[r.pl])+' · '+dia(r.ini)+' '+hora(r.ini)+' · '+Math.round(C.pathLen(r.pts))+' m · '+r.stops.length+' paradas</small></span>'+(x.env?'<em class="ok">Compartido</em>':'<em class="pe">Por enviar · tocar</em>')+'</button>';}).join(''):'<p class="vacio">Todavía no tienes recorridos terminados en este teléfono.</p>');
-  go.innerHTML='<button class="btn pri" id="bGo" type="button">Empezar recorrido</button>';
+  go.innerHTML='<button class="btn pri" id="bGo" type="button">INICIAR RECORRIDO</button>';
   var pls=$('pls'); if(pls) pls.addEventListener('click',function(e){var b=e.target.closest('[data-pl]'); if(!b) return; S.pl=b.dataset.pl; save('rd_rec_pl',S.pl); C.loadPlano(S.pl).catch(function(){}); setup();});
   $('iA').addEventListener('input',function(){S.area=this.value;}); var n=$('iN'); if(n) n.addEventListener('input',function(){S.nota=this.value;}); var nm=$('iNm'); if(nm) nm.addEventListener('input',function(){S.nombre=this.value;}); var tu=$('iT'); if(tu) tu.addEventListener('change',function(){S.turno=this.value;});
   $('bGo').addEventListener('click',empezar);
@@ -135,88 +158,143 @@ function setup(){ view='setup'; app.classList.remove('recv'); stopTick(); tit.te
   if($('bDesc')) $('bDesc').addEventListener('click',function(){ if(confirm('¿Descartar el recorrido sin terminar? Se pierde.')){ save(AK,null); setup(); } });
   cont.querySelectorAll('[data-h]').forEach(function(b){b.addEventListener('click',function(){ listo(load(HK,[])[+b.dataset.h],true); });});
   C.loadPlano(S.pl).catch(function(){}); }
-function empezar(){ var er=$('err'); S.area=S.area.trim(); if(!S.area){ er.textContent='Escribe el área o la línea que vas a recorrer.'; $('iA').focus(); return; }
-  save('rd_rec_area',S.area); S.nombre=(S.nombre||'').trim()||ME.nombre; save('rd_rec_nombre',S.nombre); save('rd_rec_turno',S.turno||'');
-  R={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pl:S.pl,area:S.area,nota:S.nota.trim(),quien:S.nombre,turno:S.turno||'',by:ME.nombre,n:ME.n,ini:null,t0:null,pts:[],stops:[],acts:[],stopOpen:null};
-  save(AK,R); recView(); }
-
-/* ---------- recorrido ---------- */
+/* ---------- recorrido: fase 1 «en el piso» (solo reloj y botones, sin plano) ---------- */
+/* R.way = puntos de paso en orden: {k:'ini'} · {k:'s', tipo, cls, des, act, nota, t0, t1} (paradas) · {k:'fin'}.
+   Cada punto lleva p=[x,z] e i (índice en R.pts) cuando ya se ubicó en el plano: se puede hacer en cada parada («dibujar ahora») o todo al final. */
+var TN={carga:'Cargando',descarga:'Descargando',espera:'Esperando',otra:'Otra tarea',des:'Desperdicio'};
+var TIPOS={carga:{cls:'va',act:'carga'},descarga:{cls:'va',act:'descarga'},espera:{cls:'des',des:'espera'},otra:{cls:'nva'},des:{cls:'des'}};
+var tnom=function(w){ return w.tipo==='des'?(C.despName(w.des)||'Desperdicio'):(TN[w.tipo]||'Parada'); };
+var T=function(){ return (R.pauseAt||Date.now())-R.t0-R.off; };
 function persist(){ if(R){ save(AK,R); dirty=false; } }
 function stopTick(){ if(tick) clearInterval(tick); tick=null; if(wake){ try{wake.release();}catch(_){} wake=null; } }
-function toast(t){ var m=cont.querySelector('.mapw'); if(!m) return; var x=document.createElement('div'); x.className='toast'; x.textContent=t; m.appendChild(x); setTimeout(function(){x.remove();},2600); }
-function recView(){ view='rec'; app.classList.add('recv'); mode='draw'; V=null; PL=null;
-  try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){}); }catch(_){}
+function toast(t){ var m=cont.querySelector('.mapw')||cont; var x=document.createElement('div'); x.className='toast'; x.textContent=t; m.appendChild(x); setTimeout(function(){x.remove();},2600); }
+function lastEnd(){ var l=R.way[R.way.length-1]; return l?l.t1:0; }
+function nStops(){ return R.way.filter(function(w){return w.k==='s';}).length; }
+function keepAwake(){ try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){}); }catch(_){} }
+function recView(){ stopTick(); keepAwake(); tick=setInterval(hud,250);
+  if(R.st==='map') mapView(); else if(R.st==='rev') revView(); else runView(); }
+function empezar(){ var er=$('err'); S.area=S.area.trim(); if(!S.area){ er.textContent='Escribe el área o la línea que vas a recorrer.'; $('iA').focus(); return; }
+  save('rd_rec_area',S.area); S.nombre=(S.nombre||'').trim()||ME.nombre; save('rd_rec_nombre',S.nombre); save('rd_rec_turno',S.turno||'');
+  var t=Date.now();
+  R={id:'r'+t.toString(36)+Math.random().toString(36).slice(2,6),pl:S.pl,area:S.area,nota:S.nota.trim(),quien:S.nombre,turno:S.turno||'',by:ME.nombre,n:ME.n,
+     ini:new Date(t).toISOString(),t0:t,off:0,pauseAt:null,st:'mov',way:[{k:'ini',t0:0,t1:0,p:null,i:null}],pts:[],acts:[],stopOpen:null,dur:0};
+  save(AK,R); recView(); }
+function runView(){ view='run'; app.classList.remove('recv'); app.classList.add('run'); tit.textContent=R.area;
+  var s=R.stopOpen, h='<div class="rt"><small>'+esc(R.area)+'</small><b id="rT">0:00</b><small>tiempo total</small></div>';
+  if(!s){
+    h+='<div class="rst">🚜 En movimiento · <span id="rM">0:00</span></div>'
+      +'<button class="big rojo" id="bStop" type="button">ME DETUVE</button>'
+      +'<p class="rhelp">Toca cuando te detengas: para cargar, descargar, esperar o lo que sea.</p>';
+  } else {
+    h+='<div class="rst">⏸ Detenido · <span id="sT">0:00</span> <small>(parada '+(nStops()+1)+')</small></div>'
+      +'<div class="tipos">'+['carga','descarga','espera','otra'].map(function(k){return '<button type="button" class="tp t-'+k+'" data-t="'+k+'" aria-pressed="'+(s.tipo===k)+'">'+({carga:'⬆ Cargando',descarga:'⬇ Descargando',espera:'⏳ Esperando',otra:'🔧 Otra tarea'})[k]+'</button>';}).join('')
+      +'<button type="button" class="tp t-des full" data-t="des" aria-pressed="'+(s.tipo==='des')+'">⚠ Otro desperdicio</button></div>'
+      +'<div class="chips dk" id="ds" '+(s.tipo==='des'?'':'hidden')+'>'+C.DESP.filter(function(d){return d[0]!=='espera';}).map(function(d){return '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(s.des===d[0])+'">'+d[1]+'</button>';}).join('')+'</div>'
+      +'<details class="dk"><summary>＋ Nota (opcional)</summary><input id="sNota" autocomplete="off" placeholder="Qué pasó o qué faltó" value="'+esc(s.nota||'')+'"></details>'
+      +'<button class="big verde" id="bGoOn" type="button">SEGUIR</button>'
+      +'<button class="btn dkb" id="bDibu" type="button">✎ Dibujar mi ruta hasta aquí (el reloj se pausa)</button>'
+      +'<button class="lnk dk" id="bCan" type="button">Cancelar esta parada</button>'; }
+  cont.innerHTML=h;
+  go.innerHTML='<div class="fila"><div class="cnt"><b>'+nStops()+'</b> '+(nStops()===1?'parada':'paradas')+'</div><button class="btn" id="bE" type="button">Terminar</button></div>';
+  if(!s){ $('bStop').onclick=detenerse; }
+  else {
+    cont.querySelector('.tipos').addEventListener('click',function(e){ var b=e.target.closest('[data-t]'); if(!b) return; var k=b.dataset.t, d=TIPOS[k]; s.tipo=k; s.cls=d.cls; s.act=d.act||null; s.des=d.des||(k==='des'?s.des:null); if(k!=='des') s.des=d.des||null; persist();
+      cont.querySelectorAll('.tp').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); $('ds').hidden=k!=='des'; $('ds').querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.d===s.des));}); });
+    $('ds').addEventListener('click',function(e){ var b=e.target.closest('[data-d]'); if(!b) return; s.des=b.dataset.d; persist(); $('ds').querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); });
+    $('bGoOn').onclick=function(){ cerrarParada(false); }; $('bDibu').onclick=function(){ cerrarParada(true); };
+    $('bCan').onclick=function(){ R.stopOpen=null; persist(); runView(); }; }
+  $('bE').onclick=terminar; hud(); }
+function hud(){ if(!R||view!=='run') return; var a=$('rT'); if(!a) return; var t=T(); a.textContent=C.mmss(t); var m=$('rM'); if(m) m.textContent=C.mmss(t-lastEnd()); var s=$('sT'); if(s&&R.stopOpen) s.textContent=C.mmss(t-R.stopOpen.t0); }
+function detenerse(){ R.stopOpen={k:'s',t0:T(),t1:null,tipo:null,cls:null,des:null,act:null,nota:'',p:null,i:null}; persist(); runView(); }
+function cerrarParada(dibujar){ var s=R.stopOpen; if(!s) return;
+  if(!s.tipo){ toast('Elige qué estás haciendo: cargando, descargando, esperando…'); return; }
+  if(s.tipo==='des'&&!s.des){ toast('Elige qué desperdicio es'); return; }
+  var nota=$('sNota')?$('sNota').value.trim():''; if(nota) s.nota=nota; s.t1=T(); R.way.push(s); R.stopOpen=null; persist();
+  if(dibujar) startMap(R.way.length-1,true); else runView(); }
+function terminar(){ var s=R.stopOpen;
+  if(s&&!s.tipo){ toast('Elige qué hiciste en esta parada (o cancélala) antes de terminar'); return; }
+  if(s&&s.tipo==='des'&&!s.des){ toast('Elige qué desperdicio es'); return; }
+  if(!confirm('¿Terminar el recorrido?\n'+C.mmss(T())+' · '+(nStops()+(s?1:0))+' paradas')) return;
+  if(s){ var nota=$('sNota')?$('sNota').value.trim():''; if(nota) s.nota=nota; s.t1=T(); R.way.push(s); R.stopOpen=null; }
+  else R.way.push({k:'fin',t0:T(),t1:T(),p:null,i:null});
+  R.dur=T(); R.st='rev'; persist(); revView(); }
+
+/* ---------- revisar las paradas antes de ubicarlas ---------- */
+function revView(){ view='rev'; app.classList.remove('recv'); app.classList.remove('run'); tit.textContent='Revisa tus paradas';
+  var rows=R.way.map(function(w,j){ if(w.k!=='s') return ''; var d=(w.t1-w.t0)/60000, n=R.way.slice(0,j).filter(function(q){return q.k==='s';}).length+1;
+    return '<div class="rv"><span><b>'+n+' · '+esc(tnom(w))+'</b><small>de '+C.mmss(w.t0)+' a '+C.mmss(w.t1)+(d>20?' · ¿tanto tiempo? corrígelo si te faltó tocar SEGUIR':'')+'</small></span><label>min<input type="number" inputmode="decimal" step="0.5" min="0" value="'+(Math.round(d*10)/10)+'" data-j="'+j+'"></label><button type="button" data-del="'+j+'" aria-label="Quitar esta parada">×</button></div>'; }).join('');
+  cont.innerHTML='<p style="margin:0">Total <b>'+C.mmss(R.dur)+'</b>. Si una parada salió más larga de lo real (se te olvidó tocar SEGUIR), cambia los minutos.</p>'+(rows||'<p class="vacio">No marcaste paradas.</p>');
+  go.innerHTML='<button class="btn pri" id="bMap" type="button">Siguiente: marcar en el plano</button>';
+  cont.querySelectorAll('input[data-j]').forEach(function(i){ i.onchange=function(){ var j=+i.dataset.j, w=R.way[j], nd=Math.max(0,Math.round(parseFloat(i.value||'0')*60000)), dl=nd-(w.t1-w.t0); if(!isFinite(dl)) return; w.t1=w.t0+nd; for(var q=j+1;q<R.way.length;q++){ R.way[q].t0+=dl; R.way[q].t1+=dl; } R.dur=Math.max(0,R.dur+dl); persist(); revView(); }; });
+  cont.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ R.way.splice(+b.dataset.del,1); persist(); revView(); }; });
+  $('bMap').onclick=function(){ startMap(R.way.length-1,false); }; }
+
+/* ---------- fase 2: ubicar cada punto en el plano (ahora, en una parada, o al final) ---------- */
+function unplaced(){ for(var j=0;j<R.way.length&&j<=R.mapTo;j++) if(!R.way[j].p) return j; return -1; }
+function startMap(upTo,live){ R.mapTo=upTo; R.live=!!live; if(live&&!R.pauseAt) R.pauseAt=Date.now(); R.st='map'; persist(); mapView(); }
+function resume(){ if(R.pauseAt){ R.off+=Date.now()-R.pauseAt; R.pauseAt=null; } R.st='mov'; R.live=false; persist(); app.classList.remove('recv'); runView(); }
+function mapView(){ var j=unplaced(); if(j<0){ if(R.live){ resume(); } else finish(); return; }
+  view='map'; app.classList.add('recv'); app.classList.remove('run'); mode='draw'; V=null; PL=null; legFrom=R.pts.length; legJ=j;
+  var w=R.way[j], prev=j>0?R.way[j-1]:null, n=R.way.slice(0,j+1).filter(function(q){return q.k==='s';}).length;
+  var nom=w.k==='ini'?'el punto donde EMPEZASTE':w.k==='fin'?'el punto donde TERMINASTE':'la parada '+n+' ('+tnom(w)+', '+C.mmss(w.t1-w.t0)+')';
+  R.msg=w.k==='ini'?'Toca en el plano el punto donde empezaste.':'Dibuja con un dedo por dónde fuiste hasta '+nom+'. Si no te acuerdas, solo toca el punto.';
   cont.innerHTML='<div class="mapw" id="mapw"><svg id="map" class="draw" xmlns="'+C.NS+'"></svg><div class="load" id="ld">Cargando el plano…</div>'
-    +'<div class="hud"><div class="hk"><b id="hT">0:00</b><small>tiempo</small></div><div class="hk"><b id="hM">0</b><small>metros</small></div><div class="hk"><b id="hP">0</b><small>paradas</small></div>'
+    +'<div class="hud"><div class="hk hw"><b>'+(w.k==='ini'?'Inicio':w.k==='fin'?'Final':'Parada '+n)+'</b><small>'+(w.k==='s'?esc(tnom(w)):(R.live?'⏸ reloj en pausa':'ubica el punto'))+'</small></div>'
     +'<div class="hb"><button id="bBg" type="button" aria-pressed="'+bgOn+'" title="Mostrar u ocultar el plano del DWG">Plano</button><button id="bFit" type="button" aria-label="Ver todo el plano">⤢</button></div></div>'
     +'<div class="ir" id="ir"></div><div class="zb"><button id="bZi" type="button" aria-label="Acercar">+</button><button id="bZo" type="button" aria-label="Alejar">−</button></div>'
-    +'<div class="hint" id="hint" hidden></div></div>';
-  controls(); tit.textContent=R.area;
-  C.loadPlano(R.pl).then(function(p){ PL=p; build(); }).catch(function(e){ $('ld').innerHTML='<div>No se pudo cargar el plano.<br><small>'+esc(e.message||e)+'</small><br><br><button class="btn" id="bRe" type="button">Reintentar</button> <button class="btn" id="bBack" type="button">Volver</button></div>'; $('bRe').onclick=recView; $('bBack').onclick=function(){ stopTick(); setup(); }; });
-  stopTick(); tick=setInterval(hud,250); try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){}); }catch(_){} }
+    +'<div class="hint" id="hint"></div></div>';
+  go.innerHTML='<div class="modo" role="group" aria-label="Qué hace un dedo"><button type="button" data-m="draw" aria-pressed="true">✎ Dibujar</button><button type="button" data-m="pan" aria-pressed="false">✋ Mover el plano</button></div>'
+    +'<div class="fila"><button class="btn" id="bU" type="button">↶ Deshacer</button><button class="btn pri" id="bOk" type="button">Listo ✓</button></div>'+(R.live?'<button class="lnk" id="bVol" type="button">Volver sin dibujar</button>':'');
+  go.querySelector('.modo').addEventListener('click',function(e){var b=e.target.closest('[data-m]'); if(!b) return; mode=b.dataset.m; var s=$('map'); if(s) s.setAttribute('class',(mode==='draw'?'draw':'pan')+(s.classList.contains('z1')?' z1':'')+(s.classList.contains('z2')?' z2':'')+(s.classList.contains('z3')?' z3':'')); go.querySelectorAll('.modo button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); });
+  $('bU').onclick=undo; $('bOk').onclick=listoPunto; if($('bVol')) $('bVol').onclick=function(){ R.pts.length=legFrom; R.acts=R.acts.filter(function(a){return a.from<legFrom;}); resume(); };
+  C.loadPlano(R.pl).then(function(p){ PL=p; build(); }).catch(function(e){ $('ld').innerHTML='<div>No se pudo cargar el plano.<br><small>'+esc(e.message||e)+'</small><br><br><button class="btn" id="bRe" type="button">Reintentar</button></div>'; $('bRe').onclick=mapView; }); }
+var legFrom=0, legJ=0;
 function build(){ var svg=$('map'), mw=$('mapw'); svg.innerHTML=''; tilesCtl=C.drawPlano(svg,PL); tilesCtl.tiles(bgOn);
   L.tr=C.el('g',{id:'tr'},svg);
   L.dash=C.el('path',{fill:'none',stroke:'#ff3b6b','stroke-width':3,'stroke-dasharray':'3 7','stroke-linecap':'round','vector-effect':'non-scaling-stroke',opacity:.8},L.tr);
   L.sol=C.el('path',{fill:'none',stroke:'#ff3b6b','stroke-width':4.5,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},L.tr);
   L.pos=C.el('g',{class:'k pos','data-x':0,'data-y':0,display:'none'},svg); C.el('circle',{r:9,fill:'#38d9ff',stroke:'#fff','stroke-width':2.5},L.pos); C.el('circle',{r:16,fill:'none',stroke:'#38d9ff','stroke-width':1.5,opacity:.7},L.pos);
-  L.stp=C.el('g',{id:'stp'},svg);          // las paradas quedan encima del punto de posición
-  V=C.makeView(mw,svg,PL.bbox,{draw:function(){return mode==='draw'&&!R.stopOpen;},onStart:onStart,onMove:onMove,onEnd:onEnd});
+  L.stp=C.el('g',{id:'stp'},svg);
+  V=C.makeView(mw,svg,PL.bbox,{draw:function(){return mode==='draw';},onStart:onStart,onMove:onMove,onEnd:onEnd});
   V.fit(); $('ld').remove();
   var last=R.pts[R.pts.length-1]; if(last) V.center(last[0],last[1],70);
-  // atajos para llegar rápido a una zona grande del plano
   var pois=Object.values(PL.poi||{}); $('ir').innerHTML=pois.length?'<button type="button" data-all="1">Todo</button>'+pois.map(function(o,i){return '<button type="button" data-i="'+i+'">'+esc(o.name.length>26?o.name.slice(0,25)+'…':o.name)+'</button>';}).join(''):'';
   $('ir').addEventListener('click',function(e){var b=e.target.closest('button'); if(!b) return; if(b.dataset.all) V.fit(); else { var o=pois[+b.dataset.i]; V.center(o.p[0],o.p[1],60); } });
   $('bZi').onclick=function(){V.zoomBtn(1.6);}; $('bZo').onclick=function(){V.zoomBtn(1/1.6);}; $('bFit').onclick=function(){V.fit();};
   $('bBg').onclick=function(){ bgOn=!bgOn; save('rd_rec_bg',bgOn); this.setAttribute('aria-pressed',bgOn); tilesCtl.tiles(bgOn); };
-  drawTrace(); drawStops(); hud(); if(R.stopOpen) sheet(); }
+  drawTrace(); drawStops(); }
 function place(g,x,y){ g.dataset.x=x; g.dataset.y=y; if(V) g.setAttribute('transform','translate('+x+' '+y+') scale('+V.u+')'); }
 function drawTrace(){ if(!L.sol) return; var tp=C.traceParts(R); L.sol.setAttribute('d',tp.solid); L.dash.setAttribute('d',tp.dash);
   var last=R.pts[R.pts.length-1]; if(last){ L.pos.removeAttribute('display'); place(L.pos,last[0],last[1]); } else L.pos.setAttribute('display','none');
-  var h=$('hint'); if(h){ h.hidden=!!R.pts.length||mode!=='draw'; h.textContent='Acerca el plano a donde estás y dibuja desde ahí con un dedo. El reloj arranca con el primer toque.'; } }
-function drawStops(){ if(!L.stp) return; L.stp.innerHTML=''; R.stops.forEach(function(s,i){ C.stopMarker(L.stp,s,i+1); });
-  if(R.stopOpen) C.stopMarker(L.stp,{p:R.stopOpen.p,cls:R.stopOpen.cls},R.stops.length+1,14); if(V) V.apply(); }
-function hud(){ if(view!=='rec') return; var t=R.t0?Date.now()-R.t0:0; var a=$('hT'); if(!a) return; a.textContent=C.mmss(t); $('hM').textContent=Math.round(C.pathLen(R.pts)); $('hP').textContent=R.stops.length;
-  if(R.stopOpen&&$('sT')) $('sT').textContent=C.mmss(Date.now()-R.t0-R.stopOpen.t0); if(dirty) persist(); }
-// dibujo con un dedo
-function onStart(p){ if(!R.t0){ R.t0=Date.now(); R.ini=new Date(R.t0).toISOString(); }
-  var t=Date.now()-R.t0, last=R.pts[R.pts.length-1], flag=last&&C.dist2(last,p)>Math.max(2,14*V.u);
-  cur={from:R.pts.length}; R.pts.push(flag?[r2(p[0]),r2(p[1]),t,1]:[r2(p[0]),r2(p[1]),t]); dirty=true; later(); }
-function onMove(p){ if(!cur) return; var last=R.pts[R.pts.length-1]; if(C.dist2(last,p)<3*V.u) return; R.pts.push([r2(p[0]),r2(p[1]),Date.now()-R.t0]); dirty=true; later(); }
+  var h=$('hint'); if(h){ h.hidden=R.pts.length>legFrom; h.textContent=R.msg||''; } }
+function drawStops(){ if(!L.stp) return; L.stp.innerHTML=''; var n=0;
+  R.way.forEach(function(w){ if(!w.p) return; if(w.k==='s'){ n++; C.stopMarker(L.stp,w,n); }
+    else { var k=C.el('g',{class:'k stp','data-x':w.p[0],'data-y':w.p[1]},L.stp); C.el('circle',{r:10,fill:w.k==='ini'?'#2FA84F':'#ffffff',stroke:'#0b0f13','stroke-width':2},k); var t=C.el('text',{y:4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:w.k==='ini'?'#fff':'#0b0f13'},k); t.textContent=w.k==='ini'?'I':'F'; } });
+  if(V) V.apply(); }
+// dibujo con un dedo (los tiempos de cada punto se calculan al final con el reloj de las paradas)
+function onStart(p){ var last=R.pts[R.pts.length-1], flag=last&&C.dist2(last,p)>Math.max(2,14*V.u);
+  cur={from:R.pts.length}; R.pts.push(flag?[r2(p[0]),r2(p[1]),0,1]:[r2(p[0]),r2(p[1]),0]); dirty=true; later(); }
+function onMove(p){ if(!cur) return; var last=R.pts[R.pts.length-1]; if(C.dist2(last,p)<3*V.u) return; R.pts.push([r2(p[0]),r2(p[1]),0]); dirty=true; later(); }
 function onEnd(){ if(!cur) return; var seg=R.pts.slice(cur.from), s=C.simplify(seg,Math.min(1.2,Math.max(.1,1.6*V.u)));
-  R.pts.length=cur.from; for(var i=0;i<s.length;i++) R.pts.push(s[i]); R.acts.push({k:'s',from:cur.from}); cur=null; persist(); drawTrace(); hud(); }
+  R.pts.length=cur.from; for(var i=0;i<s.length;i++) R.pts.push(s[i]); R.acts.push({k:'s',from:cur.from}); cur=null; persist(); drawTrace(); }
 function later(){ if(raf) return; raf=requestAnimationFrame(function(){ raf=0; drawTrace(); }); }
-function undo(){ if(R.stopOpen) return; var a=R.acts.pop(); if(!a){ toast('No hay nada que deshacer'); return; }
-  if(a.k==='s') R.pts.length=a.from; else R.stops.pop(); if(!R.pts.length){ R.t0=null; R.ini=null; R.stops=[]; R.acts=[]; }
-  persist(); drawTrace(); drawStops(); hud(); }
-
-/* ---------- controles de abajo y hoja de parada ---------- */
-function controls(){ go.innerHTML='<div class="modo" role="group" aria-label="Qué hace un dedo"><button type="button" data-m="draw" aria-pressed="'+(mode==='draw')+'">✎ Dibujar</button><button type="button" data-m="pan" aria-pressed="'+(mode==='pan')+'">✋ Mover el plano</button></div>'
-    +'<div class="fila3"><button class="btn" id="bU" type="button">↶ Deshacer</button><button class="btn pri" id="bS" type="button">Parada</button><button class="btn" id="bE" type="button">Terminar</button></div>';
-  go.querySelector('.modo').addEventListener('click',function(e){var b=e.target.closest('[data-m]'); if(!b) return; mode=b.dataset.m; var s=$('map'); if(s) s.setAttribute('class',(mode==='draw'?'draw':'pan')+(s.classList.contains('z1')?' z1':'')+(s.classList.contains('z2')?' z2':'')+(s.classList.contains('z3')?' z3':'')); go.querySelectorAll('.modo button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); drawTrace(); });
-  $('bU').onclick=undo; $('bS').onclick=abrirParada; $('bE').onclick=terminar; }
-function abrirParada(){ if(!R.pts.length){ toast('Primero dibuja desde dónde empiezas'); return; } var l=R.pts[R.pts.length-1], n=PL?C.near(PL,l[0],l[1]):null;
-  R.stopOpen={i:R.pts.length-1,p:[l[0],l[1]],t0:Date.now()-R.t0,cls:null,des:null,cerca:n?n.n:'',dc:n?n.d:0}; persist(); sheet(); drawStops(); }
-function sheet(){ var s=R.stopOpen;
-  go.innerHTML='<div class="sheet"><div class="sh-hd"><b>Parada '+(R.stops.length+1)+'</b><span id="sT">0:00</span></div>'+(s.cerca?'<small>Cerca de: <b>'+esc(s.cerca)+'</b>'+(s.dc?' ('+s.dc+' m)':'')+'</small>':'')
-    +'<div class="cls3" id="cl">'+C.CLS.map(function(c){return '<button type="button" data-k="'+c[0]+'" aria-pressed="'+(s.cls===c[0])+'" title="'+esc(c[3])+'"><i style="background:'+c[2]+'"></i>'+c[1]+'</button>';}).join('')+'</div>'
-    +'<div class="chips" id="ds" '+(s.cls==='des'?'':'hidden')+'>'+C.DESP.map(function(d){return '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(s.des===d[0])+'" title="'+esc(d[2])+'">'+d[1]+'</button>';}).join('')+'</div>'
-    +'<input id="sNota" autocomplete="off" placeholder="Nota (opcional): qué pasó o qué faltó" value="'+esc(s.nota||'')+'">'
-    +'<button class="btn pri" id="bGoOn" type="button">Seguir caminando</button><button class="lnk" id="bCan" type="button">Cancelar esta parada</button></div>';
-  $('cl').addEventListener('click',function(e){var b=e.target.closest('[data-k]'); if(!b) return; s.cls=b.dataset.k; if(s.cls!=='des') s.des=null; persist(); $('cl').querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); $('ds').hidden=s.cls!=='des'; $('ds').querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.d===s.des));}); drawStops(); });
-  $('ds').addEventListener('click',function(e){var b=e.target.closest('[data-d]'); if(!b) return; s.des=b.dataset.d; persist(); $('ds').querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); });
-  $('bGoOn').onclick=cerrarParada; $('bCan').onclick=function(){ R.stopOpen=null; persist(); controls(); drawStops(); }; hud(); }
-function cerrarParada(){ var s=R.stopOpen; if(!s) return; var nota=$('sNota')?$('sNota').value.trim():'', t1=Date.now()-R.t0; R.stopOpen=null;
-  if(t1-s.t0<1000&&!s.cls){ toast('Parada muy corta: no se guardó'); }
-  else { var o={i:s.i,p:s.p,t0:s.t0,t1:t1,cls:s.cls}; if(s.des) o.des=s.des; if(nota) o.nota=nota; if(s.cerca){ o.cerca=s.cerca; o.dc=s.dc; } R.stops.push(o); R.acts.push({k:'p'}); }
-  persist(); controls(); drawStops(); hud(); }
+function undo(){ var a=R.acts[R.acts.length-1]; if(!a||a.from<legFrom){ toast('No hay nada que deshacer en este tramo'); return; }
+  R.acts.pop(); R.pts.length=a.from; persist(); drawTrace(); }
+function listoPunto(){ if(R.pts.length<=legFrom){ toast('Dibuja el camino o toca el punto en el plano'); return; }
+  var w=R.way[legJ], l=R.pts[R.pts.length-1]; w.p=[l[0],l[1]]; w.i=R.pts.length-1;
+  if(w.k==='s'){ var nr=PL?C.near(PL,l[0],l[1]):null; if(nr){ w.cerca=nr.n; w.dc=nr.d; } }
+  persist(); mapView(); }
 
 /* ---------- terminar y entregar ---------- */
-function terminar(){ if(R.pts.length<2){ toast('Dibuja al menos un tramo antes de terminar'); return; }
-  if(!confirm('¿Terminar el recorrido?\n'+Math.round(C.pathLen(R.pts))+' m · '+C.mmss(Date.now()-R.t0)+' · '+R.stops.length+' paradas')) return;
-  if(R.stopOpen) cerrarParada();
-  var rec={app:'red-daimay',kind:'recorrido',v:1,id:R.id,pl:R.pl,area:R.area,by:R.by,n:R.n,ini:R.ini,fin:new Date().toISOString(),dur:Date.now()-R.t0,pts:R.pts,stops:R.stops,m:Math.round(C.pathLen(R.pts)*10)/10};
+function finish(){ var way=R.way, pts=R.pts, i;
+  for(i=0;i<=way[0].i&&i<pts.length;i++) pts[i][2]=0;
+  for(var j=1;j<way.length;j++){ var a=way[j-1], b=way[j], t0=a.t1, t1=b.t0, tot=0, cum=[0];
+    for(i=a.i+1;i<=b.i;i++){ tot+=C.dist2(pts[i-1],pts[i]); cum.push(tot); }
+    for(i=a.i+1;i<=b.i;i++) pts[i][2]=Math.round(tot>0?t0+(t1-t0)*cum[i-a.i]/tot:t1); }
+  var stops=way.filter(function(w){return w.k==='s';}).map(function(w){ var o={i:w.i,p:w.p,t0:w.t0,t1:w.t1,cls:w.cls}; if(w.des) o.des=w.des; if(w.act) o.act=w.act; if(w.nota) o.nota=w.nota; if(w.cerca){ o.cerca=w.cerca; o.dc=w.dc; } return o; });
+  var rec={app:'red-daimay',kind:'recorrido',v:1,id:R.id,pl:R.pl,area:R.area,by:R.by,n:R.n,ini:R.ini,fin:new Date().toISOString(),dur:R.dur,pts:pts,stops:stops,m:Math.round(C.pathLen(pts)*10)/10};
   if(R.nota) rec.nota=R.nota; if(R.quien) rec.quien=R.quien; if(R.turno) rec.turno=R.turno; var H=load(HK,[]); H.push({rec:rec,env:false}); save(HK,H.slice(-30)); save(AK,null); R=null; stopTick(); listo(H[H.length-1],false); }
-function listo(item,desdeLista){ view='listo'; app.classList.remove('recv'); var r=item.rec, st=C.stats(r); tit.textContent=r.area;
+function listo(item,desdeLista){ view='listo'; app.classList.remove('recv'); app.classList.remove('run'); var r=item.rec, st=C.stats(r); tit.textContent=r.area;
   var cell=function(b,s){return '<div><b>'+b+'</b><span>'+s+'</span></div>';};
   cont.innerHTML='<p style="margin:-6px 0 0;color:var(--tenue);font-size:14px">'+esc(C.PLN[r.pl])+' · '+dia(r.ini)+' '+hora(r.ini)+'</p>'
     +'<div class="res">'+cell(Math.round(st.dist)+' m','distancia recorrida')+cell(C.mmss(st.dur),'tiempo total')+cell(C.mmss(st.walk),'caminando')+cell(C.mmss(st.stopT),'detenido')+cell(st.n,'paradas')+cell(st.speed?C.f1(st.speed*3.6)+' km/h':'—','velocidad al caminar')+'</div>'

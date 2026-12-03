@@ -4,7 +4,7 @@
    Formato del archivo (kind «recorrido», v 1):
      { app:'red-daimay', kind:'recorrido', v:1, id, pl, area, nota, quien, turno, by, n, ini, fin, dur(ms),
        pts:[[x,z,t(ms),1?]...]   // 1 = empieza un trazo nuevo (se une con línea punteada al punto anterior)
-       stops:[{i, p:[x,z], t0, t1, cls:'va'|'nva'|'des'|null, des:'espera'..., nota, cerca, dc}] } */
+       stops:[{i, p:[x,z], t0, t1, cls:'va'|'nva'|'des'|null, act:'carga'|'descarga' (solo si cls 'va'), des:'espera'..., nota, cerca, dc}] } */
 (function () {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
@@ -20,11 +20,14 @@
                 ['sobreproc', 'Sobreprocesos', 'Hacer más de lo que el cliente pide'],
                 ['defectos', 'Defectos', 'Retrabajo, scrap o corregir'],
                 ['talento', 'Talento sin usar', 'Ideas o habilidades que no se aprovechan']];
+  const ACT = [['carga', 'Cargando', '#2FA84F'], ['descarga', 'Descargando', '#1B8AA8']];   // actividad de una parada que agrega valor (stop.act)
   const COLOR_SIN = '#9AA3AD';
   const clsOf = k => CLS.find(c => c[0] === k);
   const clsColor = k => (clsOf(k) || [0, 0, COLOR_SIN])[2];
   const clsName = k => (clsOf(k) || [0, 'Sin clasificar'])[1];
+  const actName = k => (ACT.find(a => a[0] === k) || [0, ''])[1];
   const despName = k => (DESP.find(d => d[0] === k) || [0, ''])[1];
+  const stopName = s => (s && s.act && actName(s.act)) || clsName(s && s.cls);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
   const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + s % 60).slice(-2); };
@@ -139,8 +142,8 @@
     let a = 0, t = 0; const cut = (b, tEnd) => { S.legs.push({ d: pathLen(pts.slice(a, b + 1)), t: Math.max(0, tEnd - t) }); };
     stops.forEach(s => { cut(Math.min(s.i, pts.length - 1), s.t0); a = Math.min(s.i, pts.length - 1); t = s.t1; });
     cut(pts.length - 1, S.dur);
-    ['va', 'nva', 'des', 'sin'].forEach(k => S.byCls[k] = { n: 0, t: 0 });
-    stops.forEach(s => { const k = s.cls || 'sin', d = Math.max(0, s.t1 - s.t0); S.byCls[k].n++; S.byCls[k].t += d;
+    ['va', 'nva', 'des', 'sin'].forEach(k => S.byCls[k] = { n: 0, t: 0 }); S.byAct = { carga: { n: 0, t: 0 }, descarga: { n: 0, t: 0 } };
+    stops.forEach(s => { const k = s.cls || 'sin', d = Math.max(0, s.t1 - s.t0); S.byCls[k].n++; S.byCls[k].t += d; if (s.act && S.byAct[s.act]) { S.byAct[s.act].n++; S.byAct[s.act].t += d; }
       if (s.cls === 'des') { const q = s.des || 'sin'; (S.byDes[q] = S.byDes[q] || { n: 0, t: 0 }); S.byDes[q].n++; S.byDes[q].t += d; } });
     return S;
   }
@@ -153,7 +156,7 @@
   }
   function stopMarker(g, s, n, r0) {       // círculo numerado con el color de su clasificación
     const k = el('g', { class: 'k stp', 'data-x': s.p[0], 'data-y': s.p[1], 'data-n': n }, g);
-    el('circle', { r: r0 || 11, fill: clsColor(s.cls), stroke: '#0b0f13', 'stroke-width': 2 }, k);
+    el('circle', { r: r0 || 11, fill: (s.act && (ACT.find(x => x[0] === s.act) || [])[2]) || clsColor(s.cls), stroke: '#0b0f13', 'stroke-width': 2 }, k);
     const t = el('text', { y: 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#fff', stroke: '#0b0f13', 'stroke-width': 2.2, 'paint-order': 'stroke' }, k); t.textContent = n; return k;
   }
 
@@ -170,5 +173,5 @@
   }
   const fileName = r => { const d = new Date(r.ini || Date.now()), z = n => ('0' + n).slice(-2); return `recorrido_${r.pl}_${r.n || 'x'}_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`; };
 
-  window.RDREC = { NS, PLN, CLS, DESP, clsOf, clsColor, clsName, despName, esc, f1, mmss, el, loadPlano, drawPlano, makeView, simplify, pathLen, near, stats, traceParts, stopMarker, encode, decode, fileName, dist2, COLOR_SIN };
+  window.RDREC = { NS, PLN, CLS, DESP, ACT, actName, stopName, clsOf, clsColor, clsName, despName, esc, f1, mmss, el, loadPlano, drawPlano, makeView, simplify, pathLen, near, stats, traceParts, stopMarker, encode, decode, fileName, dist2, COLOR_SIN };
 })();
