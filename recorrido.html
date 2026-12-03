@@ -5,7 +5,7 @@
 <title>Recorrido de piso · Red DAIMAY</title>
 <script src="usuarios.js"></script><script src="acceso.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 /* Red DAIMAY · recorrido de piso desde el celular (dic-2026). El operador dibuja su camino sobre el plano del gemelo y marca paradas.
    No escribe en la Red: al terminar genera un archivo .json que se importa en recorridos.html. Ver build/recorrido.html */
@@ -244,8 +244,9 @@ function mapView(){ var j=unplaced(); if(j<0){ if(R.live){ resume(); } else fini
     +'<div class="ir" id="ir"></div><div class="zb"><button id="bZi" type="button" aria-label="Acercar">+</button><button id="bZo" type="button" aria-label="Alejar">−</button></div>'
     +'<div class="hint" id="hint"></div></div>';
   go.innerHTML='<div class="modo" role="group" aria-label="Qué hace un dedo"><button type="button" data-m="draw" aria-pressed="true">✎ Dibujar</button><button type="button" data-m="pan" aria-pressed="false">✋ Mover el plano</button></div>'
-    +'<div class="fila"><button class="btn" id="bU" type="button">↶ Deshacer</button><button class="btn pri" id="bOk" type="button">Listo ✓</button></div>'+(R.live?'<button class="lnk" id="bVol" type="button">Volver sin dibujar</button>':'');
+    +'<div class="fila"><button class="btn" id="bU" type="button">↶ Deshacer</button><button class="btn pri" id="bOk" type="button">Listo ✓</button></div>'+(j>0?'<button class="lnk" id="bAnt" type="button">‹ Volver al punto anterior y redibujarlo</button>':'')+(R.live?'<button class="lnk" id="bVol" type="button">Volver sin dibujar</button>':'');
   go.querySelector('.modo').addEventListener('click',function(e){var b=e.target.closest('[data-m]'); if(!b) return; mode=b.dataset.m; var s=$('map'); if(s) s.setAttribute('class',(mode==='draw'?'draw':'pan')+(s.classList.contains('z1')?' z1':'')+(s.classList.contains('z2')?' z2':'')+(s.classList.contains('z3')?' z3':'')); go.querySelectorAll('.modo button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));}); });
+  if($('bAnt')) $('bAnt').onclick=anterior;
   $('bU').onclick=undo; $('bOk').onclick=listoPunto; if($('bVol')) $('bVol').onclick=function(){ R.pts.length=legFrom; R.acts=R.acts.filter(function(a){return a.from<legFrom;}); resume(); };
   C.loadPlano(R.pl).then(function(p){ PL=p; build(); }).catch(function(e){ $('ld').innerHTML='<div>No se pudo cargar el plano.<br><small>'+esc(e.message||e)+'</small><br><br><button class="btn" id="bRe" type="button">Reintentar</button></div>'; $('bRe').onclick=mapView; }); }
 var legFrom=0, legJ=0;
@@ -280,6 +281,9 @@ function onEnd(){ if(!cur) return; var seg=R.pts.slice(cur.from), s=C.simplify(s
 function later(){ if(raf) return; raf=requestAnimationFrame(function(){ raf=0; drawTrace(); }); }
 function undo(){ var a=R.acts[R.acts.length-1]; if(!a||a.from<legFrom){ toast('No hay nada que deshacer en este tramo'); return; }
   R.acts.pop(); R.pts.length=a.from; persist(); drawTrace(); }
+// reabre el tramo anterior: se borra su dibujo y su punto, y se vuelve a pedir desde ahí (lo que ya estaba más atrás no se toca)
+function anterior(){ var j=legJ; if(j<1) return; var w=R.way[j-1], q=j>1?R.way[j-2]:null, from=q?q.i+1:0;
+  w.p=null; w.i=null; delete w.cerca; delete w.dc; R.pts.length=from; R.acts=R.acts.filter(function(a){return a.from<from;}); persist(); mapView(); }
 function listoPunto(){ if(R.pts.length<=legFrom){ toast('Dibuja el camino o toca el punto en el plano'); return; }
   var w=R.way[legJ], l=R.pts[R.pts.length-1]; w.p=[l[0],l[1]]; w.i=R.pts.length-1;
   if(w.k==='s'){ var nr=PL?C.near(PL,l[0],l[1]):null; if(nr){ w.cerca=nr.n; w.dc=nr.d; } }
