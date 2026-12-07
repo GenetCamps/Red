@@ -1,6 +1,6 @@
-/* Red DAIMAY · usuarios con acceso. Guardado desde el panel «Usuarios» el 2026-12-02 20:28.
+/* Red DAIMAY · usuarios con acceso. Guardado desde el panel «Usuarios» el 2026-12-07 16:16.
    Contraseñas y llave del equipo van cifradas; no edites este archivo a mano. */
-window.RD_USERS_AT = 1796243299074;
+window.RD_USERS_AT = 1796660189732;
 window.RD_USERS = [
  {
   "n": "3064938",
@@ -66,6 +66,17 @@ window.RD_USERS = [
   "rol": "piso",
   "salt": "3466b444004e4c7f289857580e5efdb4",
   "hash": "b94954dc446b44758b5ce7761c46ac0aabcbf6839e69df43fe5b6ae0054d173a"
+ },
+ {
+  "n": "3070976",
+  "nombre": "Juan Francisco Antun",
+  "nivel": 3,
+  "plantas": [
+   "p8"
+  ],
+  "rol": "usuario",
+  "salt": "1a6fd7dc7336074550ec114885988dcb",
+  "hash": "731f46674f9e35dd4bf221c1fb77e2c0a3790b49d4526a309cb63707b59d9871"
  }
 ];
 window.RD_TEAM = null;
