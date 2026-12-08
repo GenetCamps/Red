@@ -316,11 +316,11 @@ function reabrir(item){ var r=item.rec, st=(r.stops||[]).slice().sort(function(a
   return {id:r.id,pl:r.pl,area:r.area,nota:r.nota||'',quien:r.quien,turno:r.turno,by:r.by,n:r.n,ini:r.ini,t0:null,off:0,pauseAt:null,st:'corr',way:way,pts:pts,acts:[],stopOpen:null,dur:r.dur,corr:{item:item}}; }
 function corrView(){ view='corr'; app.classList.remove('recv'); app.classList.remove('run'); tit.textContent='Corregir el dibujo';
   var n=0, rows=R.way.map(function(w,j){ if(j===0) return ''; var nom; if(w.k==='s'){ n++; nom='Parada '+n+' · '+esc(tnom(w)); } else nom='Final';
-    return '<div class="rv"><span><b>'+(j===1?'Inicio':(R.way[j-1].k==='s'?'Parada '+(n-1):'Inicio'))+' → '+nom+'</b><small>'+(j===1?'del punto de inicio':'del punto anterior')+' hasta aquí</small></span><span></span><button type="button" data-j="'+j+'" style="width:auto;padding:0 12px;font-size:15px">Redibujar</button></div>'; }).join('');
+    return '<div class="rv"><span><b>'+(j===1?'Inicio':'Parada '+R.way.slice(0,j).filter(function(q){return q.k==='s';}).length)+' → '+nom+'</b><small>'+(j===1?'del punto de inicio':'del punto anterior')+' hasta aquí</small></span><span></span><button type="button" data-j="'+j+'" style="width:auto;padding:0 12px;font-size:15px">Redibujar</button></div>'; }).join('');
   cont.innerHTML='<p style="margin:0">Toca <b>Redibujar</b> en el tramo que quieras corregir. Lo demás no se mueve.</p>'+rows;
   go.innerHTML='<button class="btn pri" id="bSave" type="button">Listo: guardar el recorrido</button><button class="btn" id="bCx" type="button">Cancelar</button>';
   cont.querySelectorAll('[data-j]').forEach(function(b){ b.onclick=function(){ redibujar(+b.dataset.j); }; });
-  $('bSave').onclick=function(){ R.corr.item=null; finish(); }; $('bCx').onclick=function(){ var it=R.corr.item; R=null; listo(it,true); }; }
+  $('bSave').onclick=function(){ R.corr.item=null; finish(); }; $('bCx').onclick=function(){ if(R.corr.imp){ location.href='recorridos.html'; return; } var it=R.corr.item; R=null; listo(it,true); }; }
 function redibujar(j){ var a=R.way[j-1], w=R.way[j], from=a.i+1, to=w.i;
   R.corr.j=j; R.corr.from=from; R.corr.old=to; R.corr.p=w.p; R.corr.keep=R.pts.slice(from,to+1); R.corr.tail=R.pts.slice(to+1); R.pts=R.pts.slice(0,from); w.p=null; w.i=null; R.mapTo=j; R.live=false; R.st='map'; mapView(); }
 
@@ -332,7 +332,8 @@ function finish(){ var way=R.way, pts=R.pts, i;
     for(i=a.i+1;i<=b.i;i++) pts[i][2]=Math.round(tot>0?t0+(t1-t0)*cum[i-a.i]/tot:t1); }
   var stops=way.filter(function(w){return w.k==='s';}).map(function(w){ var o={i:w.i,p:w.p,t0:w.t0,t1:w.t1,cls:w.cls}; if(w.des) o.des=w.des; if(w.act) o.act=w.act; if(w.nota) o.nota=w.nota; if(w.cerca){ o.cerca=w.cerca; o.dc=w.dc; } return o; });
   var rec={app:'red-daimay',kind:'recorrido',v:1,id:R.id,pl:R.pl,area:R.area,by:R.by,n:R.n,ini:R.ini,fin:new Date().toISOString(),dur:R.dur,pts:pts,stops:stops,m:Math.round(C.pathLen(pts)*10)/10};
-  if(R.nota) rec.nota=R.nota; if(R.quien) rec.quien=R.quien; if(R.turno) rec.turno=R.turno; var H=load(HK,[]), ix=R.corr?H.findIndex(function(q){return q.rec.id===rec.id;}):-1; if(ix>=0) H[ix]={rec:rec,env:false}; else H.push({rec:rec,env:false}); if(!R.corr) save(AK,null); save(HK,H.slice(-30)); var cur=ix>=0?H[ix]:H[H.length-1]; R=null; stopTick(); listo(cur,ix>=0); }
+  if(R.nota) rec.nota=R.nota; if(R.quien) rec.quien=R.quien; if(R.turno) rec.turno=R.turno; if(R.corr&&R.corr.imp){ var rid=rec.id; try{ var im=JSON.parse(localStorage.getItem('rd_recorridos_imp_v1')||'{}'); im[rid]=rec; localStorage.setItem('rd_recorridos_imp_v1',JSON.stringify(im)); var dbr=JSON.parse(localStorage.getItem('reddaimay_db_v1')||'{}'); dbr['pl/'+rec.pl+'/recorridos/'+rid]=rec; localStorage.setItem('reddaimay_db_v1',JSON.stringify(dbr)); }catch(_){ toast('No se pudo guardar el cambio'); return; } R=null; stopTick(); location.href='recorridos.html'; return; }
+  var H=load(HK,[]), ix=R.corr?H.findIndex(function(q){return q.rec.id===rec.id;}):-1; if(ix>=0) H[ix]={rec:rec,env:false}; else H.push({rec:rec,env:false}); if(!R.corr) save(AK,null); save(HK,H.slice(-30)); var cur=ix>=0?H[ix]:H[H.length-1]; R=null; stopTick(); listo(cur,ix>=0); }
 function listo(item,desdeLista){ view='listo'; app.classList.remove('recv'); app.classList.remove('run'); var r=item.rec, st=C.stats(r); tit.textContent=r.area;
   var cell=function(b,s){return '<div><b>'+b+'</b><span>'+s+'</span></div>';};
   cont.innerHTML='<p style="margin:-6px 0 0;color:var(--tenue);font-size:14px">'+esc(C.PLN[r.pl])+' · '+dia(r.ini)+' '+hora(r.ini)+'</p>'
@@ -341,7 +342,7 @@ function listo(item,desdeLista){ view='listo'; app.classList.remove('recv'); app
       return '<div class="tr"><span>'+(w.k==='stop'?'⏸ '+w.n+' · '+esc(C.stopName(s))+(s.des?' · '+esc(C.despName(s.des)):'')+(s.nota?'<small>📝 '+esc(s.nota)+'</small>':''):'🚜 '+(w.k==='fin'?'Hasta el final':'Tramo a la parada '+w.n)+'<small>'+Math.round(w.d)+' m</small>')+'</span><b>'+C.mmss(w.t)+'</b><i>'+C.mmss(w.cumT)+'</i></div>'; }).join('')
       +'<div class="tr tot"><span>TOTAL<small>en movimiento '+C.mmss(TL.tot.W)+' · detenido '+C.mmss(TL.tot.S)+' · '+Math.round(TL.tot.D)+' m</small></span><b></b><i>'+C.mmss(TL.tot.T)+'</i></div></div>'; })()
     +'<div class="estado"><i>📩</i><span>Mándale el archivo a tu administrador (WhatsApp, Teams o correo). También se queda guardado en este teléfono.</span></div><p class="err" id="err"></p>';
-  go.innerHTML='<button class="btn pri" id="bSend" type="button">Enviar archivo</button><div class="fila"><button class="btn" id="bDl" type="button">Descargar</button><button class="btn" id="bCp" type="button">Copiar como texto</button></div><button class="btn" id="bFix" type="button">✎ Corregir el dibujo</button><button class="btn" id="bNew" type="button">'+(desdeLista?'Volver':'Nuevo recorrido')+'</button>';
+  go.innerHTML='<button class="btn pri" id="bSend" type="button">Enviar archivo</button><div class="fila"><button class="btn" id="bDl" type="button">Descargar</button><button class="btn" id="bCp" type="button">Copiar como texto</button></div>'+(P.admin?'<button class="btn" id="bFix" type="button">✎ Corregir el dibujo</button>':'')+'<button class="btn" id="bNew" type="button">'+(desdeLista?'Volver':'Nuevo recorrido')+'</button>';
   var mark=function(){ var H=load(HK,[]), x=H.find(function(q){return q.rec.id===r.id;}); if(x){ x.env=true; save(HK,H); } };
   $('bSend').onclick=async function(){ var name=C.fileName(r), blob=new Blob([JSON.stringify(r)],{type:'application/json'});
     try{ var f=new File([blob],name,{type:'application/json'}); if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:'Recorrido · '+r.area}); mark(); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
@@ -350,11 +351,14 @@ function listo(item,desdeLista){ view='listo'; app.classList.remove('recv'); app
   $('bCp').onclick=function(){ var t=C.encode(r), er=$('err'); var ok=function(){ er.style.color='#1d7a37'; er.textContent='Texto copiado: pégalo en un mensaje.'; mark(); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok).catch(function(){ er.style.color=''; er.textContent='No se pudo copiar; usa Descargar.'; });
     else { var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); ok(); }catch(_){ er.textContent='No se pudo copiar; usa Descargar.'; } ta.remove(); } };
-  $('bFix').onclick=function(){ if(!r.pts||r.pts.length<2){ return; } R=reabrir(item); stopTick(); corrView(); };
+  if($('bFix')) $('bFix').onclick=function(){ if(!r.pts||r.pts.length<2){ return; } R=reabrir(item); stopTick(); corrView(); };
   $('bNew').onclick=setup; }
 function descargar(blob,name){ var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500); }
 document.addEventListener('visibilitychange',function(){ if(document.hidden&&R) persist(); }); addEventListener('pagehide',function(){ if(R) persist(); });
 setup();
+var ED=/[?&]editar=([^&]+)/.exec(location.search);
+if(ED&&P.admin){ var eid=decodeURIComponent(ED[1]), er0=null; try{ er0=(JSON.parse(localStorage.getItem('rd_recorridos_imp_v1')||'{}')||{})[eid]; if(!er0){ var d0=JSON.parse(localStorage.getItem('reddaimay_db_v1')||'{}'); Object.keys(d0).forEach(function(k){ if(/\/recorridos\//.test(k)&&d0[k]&&d0[k].id===eid) er0=d0[k]; }); } }catch(_){}
+  if(er0&&er0.pts&&er0.pts.length>1){ R=reabrir({rec:er0}); R.corr.imp=true; corrView(); } else toast('No encontré ese recorrido en este navegador'); }
 })();
 </script>
 </body></html>
