@@ -5,7 +5,7 @@
 <title>Recorridos de piso · Red DAIMAY</title>
 <script src="usuarios.js"></script><script src="acceso.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 /* Red DAIMAY · recorridos de piso, lado computadora (dic-2026): importa los archivos del celular y dibuja el diagrama de espagueti con tiempos.
    Los recorridos importados se guardan solo en este navegador. Ver build/recorridos.html */
@@ -86,7 +86,14 @@ $('who').textContent=ME.nombre;
 if(!P.edit){ document.querySelector('.wrap').innerHTML='<p class="msg er" style="grid-column:1/-1;margin:20px">Tu usuario es de <b>solo ver</b>: no puede importar recorridos. Pide a tu administrador que te cambie de nivel.</p>'; return; }
 var load=function(){ try{ return JSON.parse(localStorage.getItem(SK)||'{}')||{}; }catch(_){ return {}; } };
 var DB=load(), SEL=[], FOCO=null, COL={}, PAL=['#ff3b6b','#38d9ff','#FFB020','#7CFC7C','#C792EA','#FF8A65','#4DD0E1','#F06292'], PLN=null, PLD=null, V=null, tilesCtl=null, bgOn=true, tok=0, G={};
-var saveDB=function(){ try{ localStorage.setItem(SK,JSON.stringify(DB)); return true; }catch(_){ say('No cupo en la memoria del navegador: borra recorridos viejos de la lista.','er'); return false; } };
+/* Compartir: cada recorrido importado también vive en la base de la Red como pl/<planta>/recorridos/<id>, así viaja con «datos compartidos» y lo ve todo el equipo */
+var QK='rd_recorridos_quitados_v1', QT=(function(){ try{ return JSON.parse(localStorage.getItem(QK)||'{}')||{}; }catch(_){ return {}; } })();
+var dbKey=function(r){ return 'pl/'+r.pl+'/recorridos/'+r.id; };
+var espejo=function(quitar){ try{ var raw=localStorage.getItem('reddaimay_db_v1'), db=raw?JSON.parse(raw):{}, ch=false;
+  Object.keys(DB).forEach(function(id){ var k=dbKey(DB[id]); if(!db[k]){ db[k]=DB[id]; ch=true; } });
+  (quitar||[]).forEach(function(k){ if(k in db){ delete db[k]; ch=true; } });
+  if(ch) localStorage.setItem('reddaimay_db_v1',JSON.stringify(db)); }catch(_){} };
+var saveDB=function(){ try{ localStorage.setItem(SK,JSON.stringify(DB)); espejo(); return true; }catch(_){ say('No cupo en la memoria del navegador: borra recorridos viejos de la lista.','er'); return false; } };
 var say=function(t,k){ $('msg').innerHTML=t?'<p class="msg '+(k||'ok')+'">'+t+'</p>':''; };
 var fh=function(v){ var d=new Date(v); return isFinite(d)?d.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})+' '+d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):''; };
 var colorOf=function(id){ if(!COL[id]){ var u=PAL.filter(function(c){return Object.values(COL).indexOf(c)<0;}); COL[id]=u.length?u[0]:PAL[Object.keys(COL).length%PAL.length]; } return COL[id]; };
@@ -146,7 +153,7 @@ function pick(id,only){ var r=DB[id]; if(!r) return; if(SEL.length&&DB[SEL[0]]&&
 function lista(){ var ids=Object.keys(DB).sort(function(a,b){return String(DB[b].ini).localeCompare(String(DB[a].ini));}), pls={}; ids.forEach(function(i){ (pls[DB[i].pl]=pls[DB[i].pl]||[]).push(i); });
   $('lista').innerHTML=ids.length?Object.keys(pls).map(function(p){ return '<div class="grupo" style="margin:6px 0">'+esc(C.PLN[p])+'</div>'+pls[p].map(function(id){ var r=DB[id], on=SEL.indexOf(id)>=0, s=C.stats(r);
     return '<div class="rw'+(on?' on':'')+(FOCO===id?' foco':'')+'" data-id="'+esc(id)+'"><i style="background:'+(on?colorOf(id):'#fff')+'"></i><span><b>'+esc(r.area)+'</b><small>'+esc(r.quien||r.by||'')+(r.turno?' · T'+esc(r.turno):'')+' · '+fh(r.ini)+'</small><small>'+Math.round(s.dist)+' m · '+C.mmss(s.dur)+' · '+s.n+' paradas</small></span><button data-del="'+esc(id)+'" title="Quitar de la lista" aria-label="Quitar">×</button></div>'; }).join(''); }).join(''):'<p class="vacio">Aún no hay recorridos importados.</p>'; }
-$('lista').addEventListener('click',function(e){ var d=e.target.closest('[data-del]'); if(d){ e.stopPropagation(); var id=d.dataset.del; if(confirm('¿Quitar este recorrido de la lista de este navegador?')){ delete DB[id]; delete COL[id]; SEL=SEL.filter(function(x){return x!==id;}); FOCO=SEL[SEL.length-1]||null; saveDB(); render(true); } return; }
+$('lista').addEventListener('click',function(e){ var d=e.target.closest('[data-del]'); if(d){ e.stopPropagation(); var id=d.dataset.del; if(confirm('¿Quitar este recorrido de la lista de este navegador?')){ var rq=DB[id]; QT[id]=1; try{ localStorage.setItem(QK,JSON.stringify(QT)); }catch(_){} delete DB[id]; if(rq) espejo([dbKey(rq)]); delete COL[id]; SEL=SEL.filter(function(x){return x!==id;}); FOCO=SEL[SEL.length-1]||null; saveDB(); render(true); } return; }
   var r=e.target.closest('[data-id]'); if(!r) return; if(e.ctrlKey||e.metaKey||e.shiftKey||SEL.indexOf(r.dataset.id)>=0&&SEL.length>1) pick(r.dataset.id,false); else if(SEL.length===1&&SEL[0]===r.dataset.id) { FOCO=r.dataset.id; render(false); } else { SEL=[]; pick(r.dataset.id,true); } });
 
 /* ---------- mapa ---------- */
@@ -203,8 +210,12 @@ function csv(ids){ var q=function(v){ v=String(v==null?'':v); return /[",\n;]/.t
 function descargar(blob,name){ var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500); }
 
 function render(refit){ lista(); lado(); mapa(refit); }
+function traer(docs){ var n=0; Object.keys(docs||{}).forEach(function(k){ var m=/^pl\/([^/]+)\/recorridos\/(.+)$/.exec(k), r=docs[k]; if(!m||!r||!r.pts||DB[r.id]||QT[r.id]||!C.PLN[r.pl||m[1]]) return; if(!r.pl) r.pl=m[1]; DB[r.id]=r; n++; }); if(n){ try{ localStorage.setItem(SK,JSON.stringify(DB)); }catch(_){} render(false); if(!SEL.length){ var u=Object.keys(DB).sort(function(a,b){return String(DB[b].ini).localeCompare(String(DB[a].ini));})[0]; if(u) pick(u,true); } say(n+(n===1?' recorrido llegó':' recorridos llegaron')+' de otros usuarios (datos compartidos).'); } }
 tomas(); render(false);
 if(Object.keys(DB).length&&!SEL.length){ var ult=Object.keys(DB).sort(function(a,b){return String(DB[b].ini).localeCompare(String(DB[a].ini));})[0]; pick(ult,true); }
+espejo();
+try{ traer(JSON.parse(localStorage.getItem('reddaimay_db_v1')||'{}')); }catch(_){}
+fetch('datos/compartido.json?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.json():null; }).then(function(j){ if(j&&j.docs) traer(j.docs); }).catch(function(){});
 })();
 </script>
 </body></html>
