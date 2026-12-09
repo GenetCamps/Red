@@ -922,7 +922,7 @@ const G_aisles = layer('aisles','Pasillos (achurado azul del DWG)', `${D.aisles.
   const edge = new Batch(UNIT, std('#e8b90f',{roughness:.6}), {cast:false});
   D.aisleEdges.forEach(([p0,p1])=>{
     const dx=p1[0]-p0[0], dz=p1[1]-p0[1], len=Math.hypot(dx,dz), ang=Math.atan2(dz,dx);
-    edge.add(M((p0[0]+p1[0])/2,0.02,(p0[1]+p1[1])/2,-ang,len,.02,.12));
+    edge.add(M((p0[0]+p1[0])/2,0.02,(p0[1]+p1[1])/2,-ang,len,.02,.2));
   });
   D.aisles.forEach(a=>{
     const sh=new THREE.Shape(a.poly.map(p=>new THREE.Vector2(p[0],p[1])));
@@ -932,6 +932,12 @@ const G_aisles = layer('aisles','Pasillos (achurado azul del DWG)', `${D.aisles.
     m.userData.info=infoPDF('Pasillo de circulación',[['Trazo','PDF',`Achurado azul del DWG · red de ${a.area.toLocaleString('es-MX')} m²`],['Rutas','INF','Las rutas prefieren estas franjas; si no hay pasillo cruzan piso libre esquivando racks, inyectoras y mesas']]);
     PICK.push(m); G_aisles.add(m);
   });
+  /* relleno pintado de los pasillos de la zona de moldeo (x > -15 m) */
+  const fillMat=new THREE.MeshBasicMaterial({color:'#6f9dca',transparent:true,opacity:.6,toneMapped:false,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  D.aisles.forEach(a=>{ const cx=a.poly.reduce((t,p)=>t+p[0],0)/a.poly.length; if(cx<-15) return;
+    const sh=new THREE.Shape(a.poly.map(p=>new THREE.Vector2(p[0],p[1])));
+    (a.holes||[]).forEach(h=>sh.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],p[1])))));
+    const g=new THREE.ShapeGeometry(sh); g.rotateX(Math.PI/2); const m=new THREE.Mesh(g,fillMat); m.position.y=.026; m.renderOrder=1; G_aisles.add(m); });
   edge.build(G_aisles);
 }
 
@@ -959,6 +965,15 @@ const G_cols = layer('cols','Columnas (marcas del DWG)', `${D.columns.length}`);
 /* =================================================================== RACKS (posiciones de tarima 1.2 m del DWG + racks selectivos del anexo) */
 const RACK_POS = D.racks.reduce((t,r)=>t+(r.k==='sel'?r.n*2*r.m:r.n*r.m),0);
 const RACK_INFO=[]; let RACK_FILL=[];
+
+/* P1 · almacén de embarques: rack N = locación alm-emb N (izquierda → derecha), 16 = Recibo */
+const ALM_EMB=[[-120.78,'ALM-EMB 1','TMMBC'],[-114.41,'ALM-EMB 2','LEAR'],[-108.93,'ALM-EMB 3','BMW'],[-103.44,'ALM-EMB 4','BMW'],[-98.26,'ALM-EMB 5','VW BRASIL'],
+  [-85.76,'ALM-EMB 6','VW BRASIL'],[-80.28,'ALM-EMB 7','VW BRASIL'],[-75.09,'ALM-EMB 8',''],[-69.61,'ALM-EMB 9','VW MÉXICO'],[-64.12,'ALM-EMB 10','VW MÉXICO'],
+  [-57.42,'ALM-EMB 11','REDFORD'],[-49.49,'ALM-EMB 12','TMMGT'],[-41.57,'ALM-EMB 13','TMMI'],[-33.64,'ALM-EMB 14','TMMI'],[-26.94,'ALM-EMB 15','TMMI'],[-19.32,'RECIBO','']];
+const ALM_RACKS=[];
+ALM_EMB.forEach(([x,loc,cli])=>{ const r=D.racks.find(q=>q.a>1.5&&q.p[1]<-20&&q.p[1]>-34&&Math.abs(q.p[0]-x)<.05); if(!r) return;
+  r.t=cli?loc+' · '+cli:loc; ALM_RACKS.push({r,loc,cli}); });
+D.signs=D.signs.filter(s=>!(s.t==='RACK SERVICE' && s.p[0]<-113));
 const G_racks = layer('racks','Racks: supermercados y almacén', `${D.racks.length} corridas · ${RACK_POS} posiciones`);
 {
   const post = new Batch(UNIT, std('#1f55a8',{roughness:.45,metalness:.35}));
@@ -994,6 +1009,21 @@ const G_racks = layer('racks','Racks: supermercados y almacén', `${D.racks.leng
   });
   CUR=null;
   [post,beam,deck,brace,pallet,load].forEach(b=>b.build(G_racks)); RACK_FILL=[pallet,load];
+
+/* rótulos pintados en el piso, al frente de cada rack del almacén de embarques (se leen desde arriba) */
+ALM_RACKS.forEach(({r,loc,cli})=>{
+  const W=1.9, Lg=5.6, c=document.createElement('canvas'); c.width=256; c.height=Math.round(256*Lg/W); const g=c.getContext('2d');
+  g.translate(c.width/2,c.height/2); g.rotate(-Math.PI/2);
+  const w=c.height, h=c.width; g.fillStyle='rgba(18,38,66,.92)'; g.fillRect(-w/2+6,-h/2+6,w-12,h-12); g.strokeStyle='#ffb020'; g.lineWidth=8; g.strokeRect(-w/2+6,-h/2+6,w-12,h-12);
+  g.fillStyle='#ffffff'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='700 96px "Barlow Condensed","Arial Narrow",Arial,sans-serif';
+  if(cli){ g.fillText(loc,0,-34); g.fillStyle='#ffb020'; g.font='700 92px "Barlow Condensed","Arial Narrow",Arial,sans-serif'; g.fillText(cli,0,56); }
+  else g.fillText(loc,0,4);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+  const geo=new THREE.PlaneGeometry(W,Lg); geo.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  m.position.set(r.p[0],.045,r.p[1]-r.l/2-Lg/2-.8); m.renderOrder=2; G_racks.add(m);
+});
 }
 
 /* =================================================================== INYECTORAS (rótulo "### Marca ### TON" + huella del DWG) */
@@ -1020,20 +1050,24 @@ const MACH_OBJ=[];
   const pole=new Batch(UCYL, std('#8e969e',{metalness:.6,roughness:.4}), {cast:false});
   const andon=new Batch(UCYL, new THREE.MeshBasicMaterial({color:'#ffffff'}), {cast:false});
   const belt=new Batch(UNIT, std('#22262a',{roughness:.8}));
+  const padO=new Batch(UNIT, new THREE.MeshBasicMaterial({color:'#f4f4ef',toneMapped:false}), {cast:false}), padI=new Batch(UNIT, new THREE.MeshBasicMaterial({color:'#8fd0b0',toneMapped:false}), {cast:false});
   D.mach.forEach((m,i)=>{
-    const a=m.a, ry=-a, Lm=m.l, W0=m.d, s=m.inj>=0?1:-1;
-    const ton=m.ton||Math.max(60,Math.round(Lm*Lm*6)), f=Math.min(1,Math.sqrt(ton/900));
+    const a=m.a, ry=-a, Lm0=m.l, W0=m.d, s=m.inj>=0?1:-1;
+    const IMM_W0=1.35, IMM_W1=1.1;   /* largo real ≈5–10 m según tonelaje; ancho real ≈1.5–2.4 m según tonelaje (antes 92% de la huella) */
+    const tonX=m.ton||Math.max(60,Math.round(Lm0*Lm0*6)), Lm=Math.min(Lm0*.92, 2.8+7.3*Math.sqrt(tonX/900));
+    const ton=m.ton||Math.max(60,Math.round(Lm0*Lm0*6)), f=Math.min(1,Math.sqrt(ton/900));
     const pal = BR[(m.brand||'').toLowerCase()] || BYCOL[m.c] || BYCOL.negro;
     const name = m.t ? m.t : 'Inyectora (sin rótulo)';
-    CUR=newObj('m'+i,'mach',m.p,Lm,W0,a,name); MACH_OBJ.push({i,o:CUR});
+    CUR=newObj('m'+i,'mach',m.p,Lm0,W0,a,name);
+    padO.add(M(m.p[0],.03,m.p[1],ry,Lm0*.995,.01,W0*.97)); padI.add(M(m.p[0],.04,m.p[1],ry,Lm0*.995-.14,.01,W0*.97-.14)); MACH_OBJ.push({i,o:CUR});
     const info=infoPDF(m.num?`Inyectora ${m.num}`:'Inyectora', [
       ['Rótulo','PDF', m.t?`"${m.t}"`:'Sin rótulo — huella de inyectora detectada por forma'],
       ['Tonelaje','PDF', m.ton? m.ton+' t de cierre':'—'],
-      ['Huella','PDF', `${Lm.toFixed(1)} × ${W0.toFixed(1)} m${m.ok?'':' (medida aproximada: el trazo se junta con equipo vecino)'}`],
+      ['Huella','PDF', `${Lm0.toFixed(1)} × ${W0.toFixed(1)} m${m.ok?'':' (medida aproximada: el trazo se junta con equipo vecino)'}`],
       ['Marca','PDF', m.brand||'no indicada'],
       ['Trazo','PDF', `color ${m.c} en el DWG`],
       ['Modelo 3D','EST','Proporciones típicas: unidad de cierre ~55%, unidad de inyección ~45%, altura según tonelaje'] ]);
-    const h0=.72+.38*f, hc=1.15+1.55*f, W=W0*.92;
+    const h0=.72+.38*f, hc=1.15+1.55*f, W=Math.min(W0*.92, IMM_W0+IMM_W1*f), ex=Math.max(.3,(W0-W)/2-.05);
     const P=(u,v)=>L_(m.p,a,u,v);
     // bastidor
     let q=P(0,0); frame.add(M(q[0],0,q[1],ry,Lm*.97,h0,W*.88),undefined,info);
@@ -1060,16 +1094,16 @@ const MACH_OBJ=[];
     q=P(i0-s*.25,W/2-.18); motor.add(M(q[0],h0,q[1],ry,.7,.9,.35),undefined,info);
     // robot cartesiano (≥120 t)
     if(ton>=120){ const gy=h0+hc+.9+.5*f, gx=cc+s*cL*.1;
-      q=P(gx,-W/2-.9); gpost.add(M(q[0],h0+hc,q[1],ry,.25,gy-h0-hc+.2,.25),undefined,info);
-      q=P(gx,-.45); gbeam.add(M(q[0],gy,q[1],ry,.22,.28,W+2.1),undefined,info);
+      q=P(gx,-W/2-ex*.6); gpost.add(M(q[0],h0+hc,q[1],ry,.2,gy-h0-hc+.2,.2),undefined,info);
+      q=P(gx,-ex*.5); gbeam.add(M(q[0],gy,q[1],ry,.2,.24,W+ex*1.8),undefined,info);
       q=P(gx,0); arm.add(M(q[0],gy-1.0,q[1],ry,.12,1.05,.12),undefined,info);
-      q=P(gx,-W/2-1.6); belt.add(M(q[0],0,q[1],ry,1.4,.8,1.2),undefined,info);
+      q=P(gx,-W/2-ex*.9); belt.add(M(q[0],0,q[1],ry,1.1,.7,.8),undefined,info);
     }
     // andón
     q=P(i0+s*iL*.95,W*.35); pole.add(M(q[0],h0+.4,q[1],0,.035,.9,.035)); andon.add(M(q[0],h0+1.3,q[1],0,.1,.3,.1), rnd()<.82?'#35e07a':(rnd()<.6?'#ffb020':'#ff4a3d'));
   });
   CUR=null;
-  [frame,guard,accent,glass,platen,bar,barrel,heater,hopC,hopK,motor,panel,gpost,gbeam,arm,pole,andon,belt].forEach(b=>b.build(G_mach));
+  [frame,guard,accent,glass,platen,bar,barrel,heater,hopC,hopK,motor,panel,gpost,gbeam,arm,pole,andon,belt,padO,padI].forEach(b=>b.build(G_mach));
 }
 
 /* =================================================================== EQUIPMENT + CONTAINERS */
