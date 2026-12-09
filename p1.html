@@ -939,9 +939,9 @@ const ENCL={x0:58.2,x1:73.0,z0:-46.2,z1:-18.4};
 const G_aisles = layer('aisles','Pasillos (achurado azul del DWG)', `${D.aisles.length} redes · ${D.aisles.reduce((t,a)=>t+a.area,0).toLocaleString('es-MX')} m²`);
 {
   const edge = new Batch(UNIT, std('#e8b90f',{roughness:.6}), {cast:false});
-  D.aisleEdges.forEach(([p0,p1])=>{
+  D.aisleEdges.filter(([p0,p1])=>Math.min(p0[0],p1[0])<-15).forEach(([p0,p1])=>{
     const dx=p1[0]-p0[0], dz=p1[1]-p0[1], len=Math.hypot(dx,dz), ang=Math.atan2(dz,dx);
-    edge.add(M((p0[0]+p1[0])/2,0.02,(p0[1]+p1[1])/2,-ang,len,.02,.2));
+    edge.add(M((p0[0]+p1[0])/2,0.02,(p0[1]+p1[1])/2,-ang,len,.02,.12));
   });
   D.aisles.forEach(a=>{
     const sh=new THREE.Shape(a.poly.map(p=>new THREE.Vector2(p[0],p[1])));
@@ -951,12 +951,6 @@ const G_aisles = layer('aisles','Pasillos (achurado azul del DWG)', `${D.aisles.
     m.userData.info=infoPDF('Pasillo de circulación',[['Trazo','PDF',`Achurado azul del DWG · red de ${a.area.toLocaleString('es-MX')} m²`],['Rutas','INF','Las rutas prefieren estas franjas; si no hay pasillo cruzan piso libre esquivando racks, inyectoras y mesas']]);
     PICK.push(m); G_aisles.add(m);
   });
-  /* relleno pintado de los pasillos de la zona de moldeo (x > -15 m) */
-  const fillMat=new THREE.MeshBasicMaterial({color:'#6f9dca',transparent:true,opacity:.6,toneMapped:false,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  D.aisles.forEach(a=>{ const cx=a.poly.reduce((t,p)=>t+p[0],0)/a.poly.length; if(cx<-15) return;
-    const sh=new THREE.Shape(a.poly.map(p=>new THREE.Vector2(p[0],p[1])));
-    (a.holes||[]).forEach(h=>sh.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],p[1])))));
-    const g=new THREE.ShapeGeometry(sh); g.rotateX(Math.PI/2); const m=new THREE.Mesh(g,fillMat); m.position.y=.026; m.renderOrder=1; G_aisles.add(m); });
   edge.build(G_aisles);
 }
 
@@ -1083,14 +1077,6 @@ const MACH_OBJ=[];
   const pole=new Batch(UCYL, std('#8e969e',{metalness:.6,roughness:.4}), {cast:false});
   const andon=new Batch(UCYL, new THREE.MeshBasicMaterial({color:'#ffffff'}), {cast:false});
   const belt=new Batch(UNIT, std('#22262a',{roughness:.8}));
-{ /* pasillos pintados entre columnas de inyectoras vecinas */
-  const sf=new Batch(UNIT,new THREE.MeshBasicMaterial({color:'#9dc0e2',toneMapped:false}),{cast:false}), se=new Batch(UNIT,std('#e8b90f',{roughness:.6}),{cast:false}); const cs=D.moldCols;
-  for(let i=0;i<cs.length;i++) for(let j=0;j<cs.length;j++){ const A=cs[i],B=cs[j]; if(i===j||B.cx<=A.cx) continue;
-    const gx=B.x0-A.x1; if(gx<1.2||gx>9) continue; const z0=Math.max(A.z0,B.z0), z1=Math.min(A.z1,B.z1); if(z1-z0<4) continue;
-    if(cs.some((C,k)=>k!==i&&k!==j&&C.cx>A.cx&&C.cx<B.cx&&C.z1>z0&&C.z0<z1)) continue;
-    const xc=(A.x1+B.x0)/2, zc=(z0+z1)/2; sf.add(M(xc,.027,zc,0,gx,.01,z1-z0)); [A.x1+.06,B.x0-.06].forEach(x=>se.add(M(x,.04,zc,0,.14,.01,z1-z0))); }
-  sf.build(G_aisles); se.build(G_aisles); }
-
   D.mach.forEach((m,i)=>{
     const a=m.a, ry=-a, Lm0=m.l, W0=m.d, s=m.inj>=0?1:-1;
     const IMM_W0=1.35, IMM_W1=1.1;   /* largo real ≈5–10 m según tonelaje; ancho real ≈1.5–2.4 m según tonelaje (antes 92% de la huella) */
