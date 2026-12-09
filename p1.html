@@ -917,6 +917,25 @@ const ROOF_MATS=[];
 }
 
 /* =================================================================== AISLES (achurado azul del DWG) */
+
+/* P1 · moldeo: columnas de inyectoras alineadas + cuarto de equipo en filas con muro */
+const ENCL={x0:58.2,x1:73.0,z0:-46.2,z1:-18.4};
+{ const inB=p=>p[0]>55&&p[0]<72.8&&p[1]>-47&&p[1]<-17.5;
+  const it=D.equip.filter(e=>(e.k==='eq'||e.k==='aux')&&e.z==='mold'&&e.p[0]>52&&e.p[0]<73.5&&e.p[1]<-18.5&&e.p[1]>-46.5&&(e.d||0)>.3);
+  it.forEach(e=>{ if(Math.abs(Math.sin(e.a))>.7){ const t=e.l; e.l=e.d; e.d=t; } e.a=0; });
+  it.sort((a,b)=>b.d-a.d||b.l-a.l);
+  let x=ENCL.x0+1.2, z=ENCL.z0+1.2, rh=0;
+  it.forEach(e=>{ if(x+e.l>ENCL.x1-1.2 && rh>0){ x=ENCL.x0+1.2; z+=rh+2.2; rh=0; }
+    e.p=[+(x+e.l/2).toFixed(2), +(z+e.d/2).toFixed(2)]; x+=e.l+1.4; rh=Math.max(rh,e.d); });
+  ENCL.z1=z+rh+1.2;
+  D.aisleEdges=D.aisleEdges.filter(([p0,p1])=>!(inB(p0)&&inB(p1)));
+  D.aisles=D.aisles.filter(a=>!a.poly.every(inB));
+  const mm=D.mach.map(m=>({m,x:m.p[0],z:m.p[1],l:m.l,d:m.d,t:m.ton||Math.max(60,Math.round(m.l*m.l*6))})).sort((a,b)=>a.x-b.x);
+  const cl=[]; mm.forEach(o=>{ const c=cl.find(c=>Math.abs(c.cx-o.x)<3.2&&c.m.some(q=>Math.abs(q.z-o.z)<(q.d+o.d)/2+.8)); if(c){ c.m.push(o); c.cx=c.m.reduce((t,q)=>t+q.x,0)/c.m.length; } else cl.push({m:[o],cx:o.x}); });
+  cl.forEach(c=>{ const xs=c.m.map(q=>q.x).sort((a,b)=>a-b); c.cx=xs[xs.length>>1];
+    let L=Math.max(...c.m.map(q=>2.8+7.3*Math.sqrt(q.t/900))); c.m.forEach(q=>{ L=Math.min(L,q.l-2*Math.abs(c.cx-q.x)-2); }); L=Math.max(3,L);
+    c.m.forEach(q=>{ q.m._cx=c.cx; q.m._L=L; }); c.x0=c.cx-L/2; c.x1=c.cx+L/2; c.z0=Math.min(...c.m.map(q=>q.z-q.d/2)); c.z1=Math.max(...c.m.map(q=>q.z+q.d/2)); });
+  D.moldCols=cl; }
 const G_aisles = layer('aisles','Pasillos (achurado azul del DWG)', `${D.aisles.length} redes · ${D.aisles.reduce((t,a)=>t+a.area,0).toLocaleString('es-MX')} m²`);
 {
   const edge = new Batch(UNIT, std('#e8b90f',{roughness:.6}), {cast:false});
@@ -974,6 +993,12 @@ const ALM_RACKS=[];
 ALM_EMB.forEach(([x,loc,cli])=>{ const r=D.racks.find(q=>q.a>1.5&&q.p[1]<-20&&q.p[1]>-34&&Math.abs(q.p[0]-x)<.05); if(!r) return;
   r.t=cli?loc+' · '+cli:loc; ALM_RACKS.push({r,loc,cli}); });
 D.signs=D.signs.filter(s=>!(s.t==='RACK SERVICE' && s.p[0]<-113));
+/* racks de surtido (fila siguiente al almacén de embarques): todos con nombre, tomado del rack o del rótulo colgante más cercano */
+const SURT_RACKS=[];
+D.racks.filter(q=>q.a>1.5&&q.p[0]<-15&&q.p[1]>-14&&q.p[1]<-9&&q.l>6).forEach(r=>{
+  let nm=(r.t||'').trim(); if(!nm){ let bd=4; D.signs.forEach(s=>{ if(/SUPERMERCADO|FG |SURTIDO/.test(s.t)&&s.p[1]>-9&&s.p[1]<-3){ const d=Math.abs(s.p[0]-r.p[0]); if(d<bd){ bd=d; nm=s.t; } } }); }
+  if(!nm) nm='RACK DE SURTIDO'; if(!r.t) r.t=nm;
+  const mt=nm.match(/^(SUPERMERCADO)\s+(.+)$/); SURT_RACKS.push({r,n1:mt?mt[1]:nm,n2:mt?mt[2]:''}); });
 const G_racks = layer('racks','Racks: supermercados y almacén', `${D.racks.length} corridas · ${RACK_POS} posiciones`);
 {
   const post = new Batch(UNIT, std('#1f55a8',{roughness:.45,metalness:.35}));
@@ -1010,23 +1035,31 @@ const G_racks = layer('racks','Racks: supermercados y almacén', `${D.racks.leng
   CUR=null;
   [post,beam,deck,brace,pallet,load].forEach(b=>b.build(G_racks)); RACK_FILL=[pallet,load];
 
-/* rótulos pintados en el piso, al frente de cada rack del almacén de embarques (se leen desde arriba) */
-ALM_RACKS.forEach(({r,loc,cli})=>{
-  const W=1.9, Lg=5.6, c=document.createElement('canvas'); c.width=256; c.height=Math.round(256*Lg/W); const g=c.getContext('2d');
+/* rótulos pintados en el piso, al frente de cada rack (se leen desde arriba): azul = alm-emb, verde = surtido */
+const mkDecal=(r,l1,l2,W,Lg,bg,fg2)=>{
+  const c=document.createElement('canvas'); c.width=256; c.height=Math.round(256*Lg/W); const g=c.getContext('2d');
   g.translate(c.width/2,c.height/2); g.rotate(-Math.PI/2);
-  const w=c.height, h=c.width; g.fillStyle='rgba(18,38,66,.92)'; g.fillRect(-w/2+6,-h/2+6,w-12,h-12); g.strokeStyle='#ffb020'; g.lineWidth=8; g.strokeRect(-w/2+6,-h/2+6,w-12,h-12);
-  g.fillStyle='#ffffff'; g.textAlign='center'; g.textBaseline='middle';
-  g.font='700 96px "Barlow Condensed","Arial Narrow",Arial,sans-serif';
-  if(cli){ g.fillText(loc,0,-34); g.fillStyle='#ffb020'; g.font='700 92px "Barlow Condensed","Arial Narrow",Arial,sans-serif'; g.fillText(cli,0,56); }
-  else g.fillText(loc,0,4);
+  const w=c.height, h=c.width; g.fillStyle=bg; g.fillRect(-w/2+6,-h/2+6,w-12,h-12); g.strokeStyle='#ffb020'; g.lineWidth=8; g.strokeRect(-w/2+6,-h/2+6,w-12,h-12);
+  g.textAlign='center'; g.textBaseline='middle';
+  const fit=(t,px)=>{ g.font='700 100px "Barlow Condensed","Arial Narrow",Arial,sans-serif'; const k=Math.min(px,100*(w-40)/Math.max(1,g.measureText(t).width)); g.font='700 '+k.toFixed(0)+'px "Barlow Condensed","Arial Narrow",Arial,sans-serif'; };
+  if(l2){ g.fillStyle='#ffffff'; fit(l1,96); g.fillText(l1,0,-h*.17); g.fillStyle=fg2; fit(l2,92); g.fillText(l2,0,h*.2); }
+  else { g.fillStyle='#ffffff'; fit(l1,100); g.fillText(l1,0,4); }
   const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
   const geo=new THREE.PlaneGeometry(W,Lg); geo.rotateX(-Math.PI/2);
   const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-  m.position.set(r.p[0],.045,r.p[1]-r.l/2-Lg/2-.8); m.renderOrder=2; G_racks.add(m);
-});
+  m.position.set(r.p[0],.045,r.p[1]-r.l/2-Lg/2-.2); m.renderOrder=2; G_racks.add(m); };
+ALM_RACKS.forEach(({r,loc,cli})=>mkDecal(r,loc,cli,1.9,5.6,'rgba(18,38,66,.92)','#ffb020'));
+SURT_RACKS.forEach(({r,n1,n2})=>mkDecal(r,n1,n2,2.2,3.1,'rgba(14,74,52,.93)','#ffd35c'));
 }
 
 /* =================================================================== INYECTORAS (rótulo "### Marca ### TON" + huella del DWG) */
+
+const G_wall = layer('encl','Muro del cuarto de equipo de moldeo','1 recinto');
+{ const wm=new Batch(UNIT,std('#69727a',{roughness:.75})), cap=new Batch(UNIT,std('#e0a800',{roughness:.5}),{cast:false});
+  const {x0,x1,z0,z1}=ENCL, t=.4, H=3.2, dm=(z0+z1)/2, d0=dm-1.6, d1=dm+1.6;
+  const seg=(xa,za,xb,zb)=>{ const v=xa===xb, l=Math.hypot(xb-xa,zb-za), cx=(xa+xb)/2, cz=(za+zb)/2; wm.add(M(cx,0,cz,0,v?t:l,H,v?l:t)); cap.add(M(cx,H,cz,0,v?t+.1:l,.14,v?l:t+.1)); };
+  seg(x0,z0,x1,z0); seg(x0,z1,x1,z1); seg(x0,z0,x0,z1); seg(x1,z0,x1,d0); seg(x1,d1,x1,z1);
+  wm.build(G_wall); cap.build(G_wall); }
 const G_mach = layer('mach','Inyectoras (rótulo y huella del DWG)', `${D.mach.length} máquinas`);
 const MACH_OBJ=[];
 {
@@ -1050,16 +1083,22 @@ const MACH_OBJ=[];
   const pole=new Batch(UCYL, std('#8e969e',{metalness:.6,roughness:.4}), {cast:false});
   const andon=new Batch(UCYL, new THREE.MeshBasicMaterial({color:'#ffffff'}), {cast:false});
   const belt=new Batch(UNIT, std('#22262a',{roughness:.8}));
-  const padO=new Batch(UNIT, new THREE.MeshBasicMaterial({color:'#f4f4ef',toneMapped:false}), {cast:false}), padI=new Batch(UNIT, new THREE.MeshBasicMaterial({color:'#8fd0b0',toneMapped:false}), {cast:false});
+{ /* pasillos pintados entre columnas de inyectoras vecinas */
+  const sf=new Batch(UNIT,new THREE.MeshBasicMaterial({color:'#9dc0e2',toneMapped:false}),{cast:false}), se=new Batch(UNIT,std('#e8b90f',{roughness:.6}),{cast:false}); const cs=D.moldCols;
+  for(let i=0;i<cs.length;i++) for(let j=0;j<cs.length;j++){ const A=cs[i],B=cs[j]; if(i===j||B.cx<=A.cx) continue;
+    const gx=B.x0-A.x1; if(gx<1.2||gx>9) continue; const z0=Math.max(A.z0,B.z0), z1=Math.min(A.z1,B.z1); if(z1-z0<4) continue;
+    if(cs.some((C,k)=>k!==i&&k!==j&&C.cx>A.cx&&C.cx<B.cx&&C.z1>z0&&C.z0<z1)) continue;
+    const xc=(A.x1+B.x0)/2, zc=(z0+z1)/2; sf.add(M(xc,.027,zc,0,gx,.01,z1-z0)); [A.x1+.06,B.x0-.06].forEach(x=>se.add(M(x,.04,zc,0,.14,.01,z1-z0))); }
+  sf.build(G_aisles); se.build(G_aisles); }
+
   D.mach.forEach((m,i)=>{
     const a=m.a, ry=-a, Lm0=m.l, W0=m.d, s=m.inj>=0?1:-1;
     const IMM_W0=1.35, IMM_W1=1.1;   /* largo real ≈5–10 m según tonelaje; ancho real ≈1.5–2.4 m según tonelaje (antes 92% de la huella) */
-    const tonX=m.ton||Math.max(60,Math.round(Lm0*Lm0*6)), Lm=Math.min(Lm0*.92, 2.8+7.3*Math.sqrt(tonX/900));
+    const tonX=m.ton||Math.max(60,Math.round(Lm0*Lm0*6)), Lm=m._L||Math.min(Lm0*.92, 2.8+7.3*Math.sqrt(tonX/900));
     const ton=m.ton||Math.max(60,Math.round(Lm0*Lm0*6)), f=Math.min(1,Math.sqrt(ton/900));
     const pal = BR[(m.brand||'').toLowerCase()] || BYCOL[m.c] || BYCOL.negro;
     const name = m.t ? m.t : 'Inyectora (sin rótulo)';
-    CUR=newObj('m'+i,'mach',m.p,Lm0,W0,a,name);
-    padO.add(M(m.p[0],.03,m.p[1],ry,Lm0*.995,.01,W0*.97)); padI.add(M(m.p[0],.04,m.p[1],ry,Lm0*.995-.14,.01,W0*.97-.14)); MACH_OBJ.push({i,o:CUR});
+    CUR=newObj('m'+i,'mach',m.p,Lm0,W0,a,name); MACH_OBJ.push({i,o:CUR});
     const info=infoPDF(m.num?`Inyectora ${m.num}`:'Inyectora', [
       ['Rótulo','PDF', m.t?`"${m.t}"`:'Sin rótulo — huella de inyectora detectada por forma'],
       ['Tonelaje','PDF', m.ton? m.ton+' t de cierre':'—'],
@@ -1068,7 +1107,7 @@ const MACH_OBJ=[];
       ['Trazo','PDF', `color ${m.c} en el DWG`],
       ['Modelo 3D','EST','Proporciones típicas: unidad de cierre ~55%, unidad de inyección ~45%, altura según tonelaje'] ]);
     const h0=.72+.38*f, hc=1.15+1.55*f, W=Math.min(W0*.92, IMM_W0+IMM_W1*f), ex=Math.max(.3,(W0-W)/2-.05);
-    const P=(u,v)=>L_(m.p,a,u,v);
+    const P=(u,v)=>L_([m._cx??m.p[0],m.p[1]],a,u,v);
     // bastidor
     let q=P(0,0); frame.add(M(q[0],0,q[1],ry,Lm*.97,h0,W*.88),undefined,info);
     // unidad de cierre (guarda)
@@ -1103,7 +1142,7 @@ const MACH_OBJ=[];
     q=P(i0+s*iL*.95,W*.35); pole.add(M(q[0],h0+.4,q[1],0,.035,.9,.035)); andon.add(M(q[0],h0+1.3,q[1],0,.1,.3,.1), rnd()<.82?'#35e07a':(rnd()<.6?'#ffb020':'#ff4a3d'));
   });
   CUR=null;
-  [frame,guard,accent,glass,platen,bar,barrel,heater,hopC,hopK,motor,panel,gpost,gbeam,arm,pole,andon,belt,padO,padI].forEach(b=>b.build(G_mach));
+  [frame,guard,accent,glass,platen,bar,barrel,heater,hopC,hopK,motor,panel,gpost,gbeam,arm,pole,andon,belt].forEach(b=>b.build(G_mach));
 }
 
 /* =================================================================== EQUIPMENT + CONTAINERS */
