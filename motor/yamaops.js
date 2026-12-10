@@ -3,6 +3,7 @@
    - Se lee la hoja CICLOS, no la hoja resumen YAMAZUMI: esa se desfasa cuando hay números de operación vacíos.
    - Cada yamazumi tiene nombre, tripulación, turno y takt; se elige qué operaciones entran y se guarda con el escenario (SCN.yz).
    - La categoría es por ciclo, como en la plantilla: la barra reparte el promedio según la categoría de cada ciclo. */
+import * as META from './meta.js';
 export const CATS = [
   { k: 'va', name: 'Proceso (VA)', col: '#199e70' }, { k: 'insp', name: 'Inspección', col: '#3987e5' }, { k: 'mov', name: 'Movimiento', col: '#d95926' },
   { k: 'esp', name: 'Espera', col: '#d55181' }, { k: 'rew', name: 'Rework', col: '#e5484d' }, { k: 'aju', name: 'Ajuste / Setup', col: '#9085e9' },
@@ -107,6 +108,7 @@ export function create(api) {
   const cur = () => { const L = list(); return L.find(y => y.id === st.cur) || L[0] || null; };
   const save = () => { api.save(); };
   const f1 = v => fmtN(v, 1);
+  const MA = () => ({ esc, time: o => st.std ? stdOf(o, cur()).te : statOf(o).mean });   // datos para meta.js (meta de producción y lead time)
   /* ---------- tomas desde piso: llegan del celular (crono.html → pl/<planta>/crono/<id>) y se agregan con un clic ---------- */
   const CR = { L: [], db: null, csel: {} };
   (async () => { try { const d = await window.claude?.use?.('db'); if (!d) return; CR.db = d;
@@ -272,6 +274,7 @@ export function create(api) {
         <p>${esc([Y.programa, Y.linea, Y.fecha, Y.analista].filter(Boolean).join(' · '))}${Y.src ? '<br>Origen: ' + esc(Y.src) : ''}</p></div>`);
       o.push(`<div class="vz-tot">${ops.length} operaciones · suma ${f1(sum)} s${takt ? `<br>${fmtN(sum / takt, 2)} operadores teóricos · balance ${ops.length ? fmtN(sum / (ops.length * takt) * 100, 0) : 0}%` : ''}${sum ? `<br>Valor agregado ${fmtN(va / Math.max(1e-9, S.reduce((t, q) => t + q.mean, 0)) * 100, 0)}% del tiempo medido` : ''}${over ? `<br><span style="color:#ff5a4f">${over} sobre takt</span>` : ''}${risk ? `<br><span style="color:#FFB020">${risk} con máximo sobre takt</span>` : ''}</div>`);
       o.push(`<div class="vz-leg">${CATS.filter(C => S.some(s => s.by[C.k])).map(C => `<span><i style="background:${C.col}"></i>${esc(C.name)}</span>`).join('')}${st.std ? `<span><i style="background:${SUPC}"></i>Suplementos</span>` : '<span><i style="background:#8d98a5;opacity:.5"></i>Variación (máx − media)</span>'}</div>`);
+      o.push(META.card(Y, MA(), ro));
       if (flow && api.ana) o.push(`<div class="vz-btns" style="margin:2px 0 8px"><button class="prim" data-y="fprop" style="width:100%;min-height:38px;font-size:14px" title="El sistema revisa tus datos y te recomienda cómo acomodar estaciones: menos personas, más piezas o sin mover mesas">💡 Proponer mejora</button></div>`);
       if (api.turnos?.()) { const tk = +Y.takt || 0, sm = Y.ops.filter(x => x.on !== false).reduce((t, x) => t + statOf(x).mean, 0); o.push(api.turnos().card(Y, tk ? sm / tk : 0)); }
       if (flow) { const A = flow.anim(), miss = A.filter(x => !x.o.link), nm = q => q.oper || flow.short(q), nx = q => { const t = flow.byId(q.next); return t && A.some(z => z.o === t.o) ? nm(t.o) : 'salida'; }, otros = list().filter(q => q.id !== Y.id), J = otros.find(q => q.id === Y.junto);
@@ -327,6 +330,7 @@ export function create(api) {
     if (y === 'pyz') { const Yn = newYzPiso(); if (Yn) { api.redraw(true); newOpPiso(Yn); } return; }
     if (y === 'pop' && Y) { newOpPiso(Y); return; }
     if (y === 'pcron' && Y) { const so = Y.ops.find(x => x.id === st.osel); if (so) pcOpen(so); return; }
+    if (b?.dataset.mt === 'csv' && Y) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([META.csv(Y, MA())], { type: 'text/csv' })); a.download = 'meta_y_lead_time_' + String(Y.name).replace(/[^\w-]+/g, '_') + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 50); return; }
     if (api.turnos?.()?.cardClick(b)) return;
     if (flow) {
       if (y === 'fana') { api.ana?.()?.open(flow.anim().length ? 'anim' : 'yz'); return; }
@@ -359,6 +363,7 @@ export function create(api) {
   function sideChange(e) {
     const t = e.target, Y = cur();
     if (t.type === 'file') { const f = t.files?.[0]; t.value = ''; if (f) importFile(f); return; }
+    if (t.dataset.mt && Y && !RO()) { if (META.change(t, Y, MA())) { save(); api.redraw(); } return; }
     if (t.dataset.tu && api.turnos?.()?.cardChange(t)) { api.redraw(); return; }
     if (t.dataset.crsel) { CR.csel[t.dataset.crsel] = t.value; return; }
     if (t.dataset.y === 'pick') { try { if (flow?.state?.().running) flow.stop(); } catch (_) {} st.cur = t.value; st.osel = null; st.junto = false; st.fmsg = ''; api.redraw(true); return; }

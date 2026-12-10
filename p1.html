@@ -616,7 +616,7 @@
       <div id="scnRenameBox" class="scnbar" hidden><input id="scnName" aria-label="Nombre del escenario"><button id="scnNameOk">Guardar</button></div>
       <div class="savest"><span id="saveState" data-st="local">Solo en esta vista</span><span id="scnMoves" class="mono"></span><button id="scnMovesReset" class="linkbtn" hidden>Regresar layout al plano</button></div>
       <div class="simbar">
-        <button id="play" class="on">⏸ Pausa</button>
+        <button id="play" class="on">⏸ Pausa</button><button id="stopSim" title="Detener y regresar todo al inicio">⏹ Detener</button>
         <button data-ts="1">×1</button><button data-ts="5" class="on">×5</button><button data-ts="20">×20</button><button data-ts="60">×60</button>
         <span class="clock" id="clock">00:00:00</span>
       </div>
@@ -3311,6 +3311,10 @@ $('#collapse').addEventListener('click',()=>{ $('#side').classList.toggle('min')
 $('#mbtn').addEventListener('click',()=>$('#side').classList.toggle('min'));
 if(matchMedia('(max-width:760px)').matches) $('#side').classList.add('min');
 $('#play').addEventListener('click',()=>{ playing=!playing; $('#play').textContent=playing?'⏸ Pausa':'▶ Reanudar'; $('#play').classList.toggle('on',playing); });
+$('#stopSim').addEventListener('click',()=>{ playing=false; $('#play').textContent='▶ Reanudar'; $('#play').classList.remove('on'); simT=0;
+  RT.forEach(R=>{ R.s=0; R.next=1; R.wait=0; R.cycles=0; R.dist=0; R.trailN=0; R.lastT=null; R.trail.geometry.setDrawRange(0,0); });
+  try{ window.__visor&&window.__visor.racks&&window.__visor.racks.reset(); }catch(e){}
+  const oP=document.getElementById('oPlay'); if(oP) oP.classList.add('off'); });
 document.querySelectorAll('[data-ts]').forEach(b=>b.addEventListener('click',()=>{ timeScale=+b.dataset.ts; document.querySelectorAll('[data-ts]').forEach(x=>x.classList.toggle('on',x===b)); }));
 $('#trailsClear').addEventListener('click',()=>RT.forEach(R=>{ R.trailN=0; R.lastT=null; R.trail.geometry.setDrawRange(0,0); }));
 $('#scnSel').addEventListener('change',e=>{ setTool('info'); loadScenario(e.target.value); });
@@ -3857,7 +3861,7 @@ function opsHtml(){
   <header class="o-top">
     <div class="o-brand"><span class="o-logo" aria-hidden="true"></span><b>${esc(OPS_PLANT)}</b></div>
     <div class="o-search"><input id="oQ" type="search" placeholder="Buscar montacargas, número de parte, ubicación o zona" autocomplete="off" aria-label="Buscar"><div class="o-sres" id="oQres" hidden></div></div>
-    <div class="o-live"><button id="oPlay" aria-label="Pausar simulación"><i class="o-dot"></i><span id="oClock">00:00:00</span></button><select id="oSpeed" aria-label="Velocidad de simulación"><option value="1">×1</option><option value="5" selected>×5</option><option value="20">×20</option><option value="60">×60</option></select></div>
+    <div class="o-live"><button id="oPlay" aria-label="Pausar simulación"><i class="o-dot"></i><span id="oClock">00:00:00</span></button><button id="oStop" aria-label="Detener simulación" title="Detener y regresar todo al inicio" style="min-width:34px">⏹</button><select id="oSpeed" aria-label="Velocidad de simulación"><option value="1">×1</option><option value="5" selected>×5</option><option value="20">×20</option><option value="60">×60</option></select></div>
     <button class="o-btn" id="oFleetBtn">Flota</button>
     <button class="o-btn" id="oEdit" title="Eliminar, colocar del catálogo y duplicar objetos">Editor de layout</button>
     <button class="o-btn" id="oEng" title="Layout, yamazumi, espagueti y edición">Vista ingeniería</button>
@@ -4101,6 +4105,7 @@ opsEl('oQ').addEventListener('keydown',e=>{ if(e.key==='Enter' && opsSearch.firs
 opsEl('oQ').addEventListener('focus',()=>{ if(opsEl('oQ').value.trim()) opsEl('oQres').hidden=false; });
 document.addEventListener('pointerdown',e=>{ if(!e.target.closest('.o-search')) opsEl('oQres').hidden=true; });
 opsEl('oPlay').addEventListener('click',()=>{ $('#play').click(); opsEl('oPlay').classList.toggle('off',!playing); });
+opsEl('oStop').addEventListener('click',()=>$('#stopSim').click());
 opsEl('oSpeed').addEventListener('change',e=>document.querySelector(`[data-ts="${e.target.value}"]`)?.click());
 opsEl('oEng').addEventListener('click',()=>opsSetView(false));
 opsEl('oEdit').addEventListener('click',()=>{ opsSetView(false); setTool('move'); });

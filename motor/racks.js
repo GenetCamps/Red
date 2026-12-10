@@ -134,5 +134,6 @@ export function create({ THREE, scene, OBJS, RT, PICK, applyObj }) {
     for (const [key, S] of ST) if (!seen.has(key)) { detach(S); ST.delete(key); }
   }
   requestAnimationFrame(tick);
-  return { pick, endPick, ok, name, label, chooser, closeChooser, _dbg: { RT, OBJS, step }, state: () => [...ST.values()].map(S => ({ rack: S.oid != null ? name(S.oid) : 'caja de inventario', enganchado: !!S.g, lleno: S.full })) };
+  const reset = () => { for (const S of ST.values()) detach(S); ST.clear(); };   // «Detener»: las cargas regresan a su lugar
+  return { pick, endPick, ok, name, label, chooser, closeChooser, reset, _dbg: { RT, OBJS, step }, state: () => [...ST.values()].map(S => ({ rack: S.oid != null ? name(S.oid) : 'caja de inventario', enganchado: !!S.g, lleno: S.full })) };
 }
