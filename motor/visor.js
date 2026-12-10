@@ -324,12 +324,15 @@ export function init(ctx) {
         <div>${ctx.ELEMS.filter(E => (y.e[E.k] || 0) > 0).map(E => `<button class="vz-el${state.el === E.k ? ' on' : ''}" data-el="${E.k}"><i style="background:${E.col}"></i>${esc(E.name)}<span>${fmtMS(y.e[E.k])}</span><span>${fmtN(y.e[E.k] / Math.max(1e-9, tot) * 100, 0)}%</span></button>`).join('')}</div>
         <button class="vz-go" data-go="1">Ver en 3D${state.el ? ' · ' + esc(ctx.ELEMS.find(E => E.k === state.el)?.name || '') : ''}</button>
         <div class="vz-btns">${!RO() && state.view !== 'yama' ? '<button data-ed="start">Editar ruta</button>' : ''}<button data-cron="1">Cronometrar${(sel.cron?.laps?.length) ? ' (' + sel.cron.laps.length + ')' : ''}</button></div></div>`);
-      if (RK) { const L = Array.isArray(sel.racks) ? sel.racks : [], ST = sel.stops || [], opt = cur => ST.map((s, i) => `<option value="${i}"${+cur === i ? ' selected' : ''}>${i + 1} · ${esc(ctx.stopName(s, i))}</option>`).join('');
-        o.push(`<div class="vz-card" style="border-color:var(--line,#27323e)"><div class="hd"><b>Racks y carros que mueve</b><span>${L.length}</span></div>
-          ${L.map((k, i) => `<div style="display:grid;gap:4px;margin:6px 0;padding:6px;border:1px solid var(--line,#27323e);border-radius:6px"><div style="display:flex;gap:6px;align-items:center"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(RK.name(k.oid))}</b>${RO() ? '' : `<button data-rkx="${i}" aria-label="Quitar ${esc(RK.name(k.oid))}">×</button>`}</div>
-            <label class="vz-chk" style="display:grid;gap:2px">Lo toma lleno en<select data-rka="${i}"${RO() ? ' disabled' : ''}>${opt(k.a)}</select></label><label class="vz-chk" style="display:grid;gap:2px">Lo entrega en<select data-rkb="${i}"${RO() ? ' disabled' : ''}>${opt(k.b)}</select></label></div>`).join('')}
-          <p>El runner engancha el rack en la primera parada y lo lleva todo el circuito: lleno hasta la entrega y vacío de regreso. Se ve al correr la simulación en 3D.</p>
-          ${RO() || ST.length < 2 ? '' : '<div class="vz-btns"><button data-rk="add">Enlazar rack o carro</button></div>'}</div>`); } }
+      if (RK) { const L = Array.isArray(sel.racks) ? sel.racks : [], ST = sel.stops || [], ro = RO(), TP = ctx.TYPES || {}, opt = cur => ST.map((s, i) => `<option value="${i}"${+cur === i ? ' selected' : ''}>${i + 1} · ${esc(ctx.stopName(s, i))}</option>`).join('');
+        const lab = 'display:grid;gap:2px;font-size:11.5px;color:var(--text-2,#9fb0c0)', fld = 'background:var(--raise,#1b232c);color:var(--text,#e7ebef);border:1px solid var(--line,#27323e);border-radius:6px;padding:5px 7px;font:inherit;min-height:30px;width:100%;box-sizing:border-box';
+        o.push(`<div class="vz-card" style="border-color:var(--line,#27323e)"><div class="hd"><b>Monito · ${esc(sel.name)}</b></div>
+          ${ro ? `<p>${esc(typeName(sel))} · ${+sel.kmh || 0} km/h</p>` : `<div style="display:grid;grid-template-columns:1.3fr 1.2fr .7fr;gap:6px;margin:6px 0"><label style="${lab}">Nombre<input style="${fld}" data-mn="name" value="${esc(sel.name)}"></label><label style="${lab}">Es un<select style="${fld}" data-mn="type">${Object.entries(TP).map(([k, t]) => `<option value="${k}"${k === sel.type ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><label style="${lab}">km/h<input style="${fld}" data-mn="kmh" type="number" min="1" max="25" step=".5" value="${+sel.kmh || ''}"></label></div>`}
+          <div class="hd" style="margin-top:10px"><b>Lo que lleva</b><span>${L.length}</span></div>
+          ${L.map((k, i) => `<div style="display:grid;gap:5px;margin:6px 0;padding:8px;border:1px solid var(--line,#27323e);border-radius:8px"><div style="display:flex;gap:6px;align-items:center"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(RK.label(k))}">${k.inv ? '📦 ' : ''}${esc(RK.label(k))}</b>${ro ? '' : `<button data-rkx="${i}" aria-label="Quitar ${esc(RK.label(k))}">×</button>`}</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text-2,#9fb0c0)"><span>Lo recoge en</span><select style="${fld};width:auto;flex:1;min-width:110px" data-rka="${i}"${ro ? ' disabled' : ''}>${opt(k.a)}</select><span>y lo deja en</span><select style="${fld};width:auto;flex:1;min-width:110px" data-rkb="${i}"${ro ? ' disabled' : ''}>${opt(k.b)}</select></div></div>`).join('') || '<p>Todavía no lleva nada.</p>'}
+          ${ro ? '' : ST.length < 2 ? '<p>Primero traza la ruta con «Editar ruta» (mínimo 2 paradas) y luego agrégale carga.</p>' : '<div class="vz-btns"><button class="prim" data-rk="add">＋ Agregar carga</button></div>'}
+          <p>Sale lleno de donde lo recoge y regresa vacío. Se ve al correr la simulación en 3D${sel.type === 'carr' ? '; el carrito de mano lleva las cajas encima' : ''}.</p></div>`); } }
     if (state.view === 'yama') {
       const T = ctx.yamaTotals(S);
       o.push(`<h5>Yamazumi · ${T.ref === 'ciclo' ? 'ciclo objetivo' : 'carga por hora'}</h5><div class="vz-leg">${ctx.ELEMS.map(E => `<span><i style="background:${E.col}"></i>${esc(E.name)}</span>`).join('')}</div>`);
@@ -348,6 +351,7 @@ export function init(ctx) {
       if (over) { const to = ctx.totals(over), d = tot.mph - to.mph; o.push(`<p>Punteado: ${esc(over.name)} (${fmtN(to.mph)} m/h).<br><b style="color:${d <= 0 ? '#3FB27F' : '#FF6B5C'}">Diferencia ${d > 0 ? '+' : ''}${fmtN(d)} m/h${to.mph ? ' (' + (d > 0 ? '+' : '') + fmtN(d / to.mph * 100, 1) + '%)' : ''}</b></p>`); }
       const mv = Object.keys(S.moves || {}).length; if (mv) o.push(`<p style="color:#FFB020">${mv} objetos reubicados contra el plano (ámbar).</p>`);
     }
+    if (!RO() && RK && state.view !== 'ops' && !state.edit) o.push('<div class="vz-btns"><button data-mn="new">＋ Nuevo monito</button></div>');
     if (!rs.length) o.push('<p>Este escenario no tiene runners. Agrega uno en la vista de ingeniería para ver su ruta y su yamazumi.</p>');
     side.innerHTML = o.join('');
   }
@@ -361,10 +365,14 @@ export function init(ctx) {
     else if (b.dataset.ed === 'undo') undo();
     else if (b.dataset.sx) delStop(+b.dataset.sx);
     else if (b.dataset.cron) cronOpen(runnerById(state.sel));
-    else if (b.dataset.rk === 'add' && RK) { const r = runnerById(state.sel); if (!r) return; const rep = document.querySelector('#report'); rep.hidden = true;
-      RK.pick(obj => { const ST = r.stops || [], kind = i => ctx.stopKind ? ctx.stopKind(ST[i], i) : '', a = Math.max(0, ST.findIndex((s, i) => kind(i) === 'carga')), bi = ST.findIndex((s, i) => i !== a && kind(i) === 'descarga');
-        r.racks = (Array.isArray(r.racks) ? r.racks : []).filter(k => k.oid !== obj.id); r.racks.push({ oid: obj.id, a, b: bi >= 0 ? bi : (a + 1) % ST.length }); rep.hidden = false; commit(); },
-        msg => { rep.hidden = false; if (msg) alert(msg); redraw(); }); }
+    else if (b.dataset.mn === 'new') newMonito();
+    else if (b.dataset.rk === 'add' && RK) { const r = runnerById(state.sel); if (!r) return;
+      const ST = r.stops || [], kind = i => ctx.stopKind ? ctx.stopKind(ST[i], i) : '', a = Math.max(0, ST.findIndex((s, i) => kind(i) === 'carga')), bi = ST.findIndex((s, i) => i !== a && kind(i) === 'descarga'), ab = { a, b: bi >= 0 ? bi : (a + 1) % ST.length };
+      const add = k => { r.racks = (Array.isArray(r.racks) ? r.racks : []).filter(x => k.inv || x.inv || x.oid !== k.oid || !!x.copy !== !!k.copy); r.racks.push(Object.assign(k, ab)); commit(); };
+      RK.chooser({ catalog: (ctx.catalog ? ctx.catalog() : []).filter(it => !['Personal', 'Letreros', 'Inyectoras', 'Prensas y hornos'].includes(it.grp) && RK.ok(ctx.OBJS.get(it.src))), inv: ctx.inv ? ctx.inv() : [],
+        onCatalog: it => add({ oid: it.src, copy: true }), onInv: x => add({ inv: x }),
+        onPlan: () => { const rep = document.querySelector('#report'); rep.hidden = true;
+          RK.pick(obj => { add({ oid: obj.id }); rep.hidden = false; }, msg => { rep.hidden = false; if (msg) alert(msg); redraw(); }); } }); }
     else if (b.dataset.rkx !== undefined) { const r = runnerById(state.sel); if (r && Array.isArray(r.racks)) { r.racks.splice(+b.dataset.rkx, 1); commit(); } }
     else if (b.dataset.rid) { if (state.edit) endEdit(); select(state.sel === b.dataset.rid ? null : b.dataset.rid); }
     else if (b.dataset.x) select(null);
@@ -375,11 +383,22 @@ export function init(ctx) {
     if (state.view === 'ops') { OPS.sideChange(e); return; }
     const t = e.target, r = editR();
     if (t.dataset.snap) { state.snap = t.checked; return; }
+    if (t.dataset.mn) { const rr = runnerById(state.sel); if (!rr || RO()) return;
+      if (t.dataset.mn === 'name') { rr.name = t.value.trim() || rr.name; commit(); }
+      else if (t.dataset.mn === 'kmh') { rr.kmh = Math.max(.5, Math.min(25, +t.value || rr.kmh)); commit(); }
+      else if (t.dataset.mn === 'type' && ctx.retype) { ctx.retype(rr, t.value); redraw(); }
+      return; }
     if (t.dataset.rka !== undefined || t.dataset.rkb !== undefined) { const rr = runnerById(state.sel), k = rr?.racks?.[+(t.dataset.rka ?? t.dataset.rkb)]; if (k) { k[t.dataset.rka !== undefined ? 'a' : 'b'] = +t.value; commit(); } return; }
     if (!r) return;
     if (t.dataset.sk !== undefined) { pushUndo(r); r.stops[+t.dataset.sk].kind = t.value; commit(); }
     else if (t.dataset.sd !== undefined) { pushUndo(r); r.stops[+t.dataset.sd].dwell = Math.max(0, +t.value || 0); commit(); }
   });
+  function newMonito() {
+    const S = state.S; if (!S || RO()) return; S.runners = S.runners || []; const TP = ctx.TYPES || {}, type = TP.carr ? 'carr' : 'homb', PAL = ['#FFB020', '#3FB27F', '#4C8DFF', '#FF5C8A', '#A77BFF', '#2FD3E0', '#FF8A3D', '#C4E04A', '#F5E050', '#FF5C5C', '#7FD1AE', '#8AA9FF'];
+    const used = new Set(S.runners.map(x => x.color)), n = S.runners.filter(x => x.type === type).length + 1;
+    const r = { id: 'r' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3), type, name: (TP[type]?.name.split(' ')[0] || 'Monito') + ' ' + n, color: PAL.find(c => !used.has(c)) || PAL[S.runners.length % PAL.length], kmh: TP[type]?.kmh || 3.6, stops: [] };
+    S.runners.push(r); try { ctx.changed('runners'); } catch (e) { console.warn('visor: no se pudo crear el monito', e); } select(r.id); startEdit(r.id);
+  }
   function select(id, el) { state.sel = id || null; state.el = id ? (el || null) : null; redraw(); }
 
   /* ---------- trazo de rutas en 2D ---------- */
