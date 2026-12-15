@@ -1,7 +1,7 @@
 {
  "app": "red-daimay",
  "v": 1,
- "ts": "2026-12-15.1207",
+ "ts": "2026-12-15.1239",
  "docs": {
   "config/seed_mc_v1": {
    "at": "2026-10-14"
@@ -5273,7 +5273,7 @@
    "at": 1792598408000,
    "by": "",
    "p": "L9",
-   "t": "Todo Rivian. 61 personas en 4 células. Retrasos de materia prima; lo que más impacta son herramentales para máquina y laminado. Guía en máquinas de unión de collar con problemas de calidad. Máquinas con fallas de un mes, faltan canastilla, pies de avance y dobladillador. Única línea con operaciones críticas por decorado (decorado recto semiautomático). Propuesta: carros con racks en vez de canastillas. Presión de aire insuficiente: decorativas con pie no tienen aire.",
+   "t": "Todo Rivian. 54 personas en 4 células. Retrasos de materia prima; lo que más impacta son herramentales para máquina y laminado. Guía en máquinas de unión de collar con problemas de calidad. Máquinas con fallas de un mes, faltan canastilla, pies de avance y dobladillador. Única línea con operaciones críticas por decorado (decorado recto semiautomático). Propuesta: carros con racks en vez de canastillas. Presión de aire insuficiente: decorativas con pie no tienen aire.",
    "vs": "parras"
   },
   "vp/r1/notas/n-lam-1": {
