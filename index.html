@@ -721,7 +721,7 @@ const BLOBS = JSON.parse(document.getElementById('blobs').textContent);
 const getBlob = (k,asText) => fetch(BLOBS[k]).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status+' · '+k); return r.text(); }).then(t=>asText?t:JSON.parse(t));
 function fetchHTML(id){ if(!HTMLC.has(id)){ const p = (!STATIC && BLOBS['tw_'+id])
     ? Promise.all([getBlob('tw_'+id), BLOBS['tx_'+id]?getBlob('tx_'+id,true):Promise.resolve('{}')]).then(([html,tx])=>html.replace(/<head>/i,'<head><script>window.__TEX='+tx+'<\/script>'))
-    : fetch(id+'.html').then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
+    : fetch((G3D?'gemelo3d/':'')+id+'.html').then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
   p.catch(()=>HTMLC.delete(id)); HTMLC.set(id,p); } return HTMLC.get(id); }
 function makeFrame(id){
   const f={id, ready:false, q:[], hello:false};
@@ -729,7 +729,7 @@ function makeFrame(id){
   const ifr=document.createElement('iframe'); ifr.title='Gemelo digital '+PL[id].name; ifr.setAttribute('allow','fullscreen'); f.ifr=ifr;
   let loadR; f.loadP=new Promise(r=>loadR=r);
   $('#frames').appendChild(ifr);
-  fetchHTML(id).then(html=>{ let base=''; try{ if(/^https?:|^file:/.test(location.href)) base=new URL('./',location.href).href; }catch(_){ base=''; }
+  fetchHTML(id).then(html=>{ let base=''; try{ if(/^https?:|^file:/.test(location.href)) base=new URL(G3D?'./gemelo3d/':'./',location.href).href; }catch(_){ base=''; }
     ifr.addEventListener('load',()=>loadR(),{once:true}); ifr.srcdoc=base?html.replace(/<head>/i,'<head><base href="'+base+'">'):html;
     setTimeout(()=>{ if(!f.ready && FR.get(id)===f) toast('El gemelo de '+PL[id].name+' no terminó de cargar. Si abriste el archivo desde una vista previa, descárgalo y ábrelo en Chrome o Edge con internet.',9000); },45000); })
     .catch(e=>{ f.err=String(e); loadR(); toast('No se pudo descargar el gemelo de '+PL[id].name+' ('+f.err+'). Revisa la conexión y vuelve a entrar.',9000); });
@@ -781,7 +781,7 @@ function setBar(){
   const j=$('#jumps'); j.innerHTML=`<button data-j="red" class="${MODE==='red'?'on':''}">Red</button>`+TWINS.map(id=>`<button data-j="${id}" class="${(CUR===id||(SPLIT&&SPLIT.includes(id)))?'on':''}"><i class="dot" style="background:${TIER_COL[tierOf(id)]}"></i>${esc(PL[id].short)}</button>`).join('');
   j.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ stopTour(); b.dataset.j==='red'?showRed():enterPlant(b.dataset.j); }));
   const s=$('#seal');
-  if(MODE==='plant'&&CUR){ const p=PL[CUR]; s.hidden=false; s.innerHTML=`<span class="k">${p.kind}</span><span>${esc(p.drawn)} · gemelo ${esc(p.built)}</span><a href="${twinHref(p)}" target="_blank" rel="noopener" style="color:var(--dim)">abrir solo ↗</a>`; }
+  if(MODE==='plant'&&CUR){ const p=PL[CUR]; s.hidden=false; s.innerHTML=`<span class="k">${p.kind}</span><span>${esc(p.drawn)} · gemelo ${esc(p.built)}</span><a href="${twinHref(p)}" target="_blank" rel="noopener" style="color:var(--dim)">abrir solo ↗</a>${twinAlt(p,'style="color:var(--dim);margin-left:10px"')}`; }
   else if(SPLIT){ s.hidden=false; s.innerHTML=`<span class="k">Lado a lado</span><span>${esc(PL[SPLIT[0]].short)} | ${esc(PL[SPLIT[1]].short)}</span>`; }
   else s.hidden=true;
   $('#mapui').hidden = MODE!=='red'; LBL.hidden = MODE!=='red';
@@ -852,6 +852,8 @@ async function resolveNames(ids){ if(!USER) return; const u=[...new Set(ids.filt
 const who = id => (id && PROFILES[id]?.name) || (id? 'alguien del equipo':'—');
 /* =================================================================== MODO ESTÁTICO (GitHub Pages): base de datos local con la misma API */
 const STATIC = !window.claude?.use;
+/* F7 · armar.py: gemelo que abre el hub. Variante «convive»: el actual por omisión; ?g3d=1 abre el Babylon y ?g3d=0 el actual. */
+const G3D = (()=>{ try{ const v=new URLSearchParams(location.search).get('g3d'); if(v==='1') return true; if(v==='0') return false; }catch(_){} return false; })();
 const LKEY = 'reddaimay_db_v1';
 const LocalDB = (()=>{
   let mem = null, memOnly = false;
@@ -1059,7 +1061,11 @@ window.__rdSync = { pull: rsPull, push: rsPush, pending: rsPending, _db: () => L
 
 const LocalDL = { save: async ({filename,data}) => { const blob = data instanceof Blob ? data : new Blob([data],{type: /\.csv$/i.test(filename)?'text/csv;charset=utf-8':/\.json$/i.test(filename)?'application/json':'application/octet-stream'});
   const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); } };
-const twinHref = p => STATIC ? `${p.id}.html` : p.twin;
+const twinHref = p => STATIC ? `${G3D?'gemelo3d/':''}${p.id}.html` : p.twin;
+/* F7 · armar.py: acceso al otro gemelo (convive: el nuevo en prueba; cambio: el anterior, por un tiempo) */
+const twinAlt = (p,attr) => !STATIC ? '' : G3D
+  ? `<a ${attr} href="${p.id}.html" target="_blank" rel="noopener" title="El gemelo de antes; queda disponible por un tiempo">Gemelo anterior ↗</a>`
+  : `<a ${attr} href="gemelo3d/${p.id}.html" target="_blank" rel="noopener" title="Gemelo nuevo en prueba: se abre solo y guarda en este navegador">Gemelo 3D nuevo (prueba) ↗</a>`;
 async function initDB(){
   try{
     if(STATIC){ DB=LocalDB; DLS=LocalDL; ME=(window.RD_ME&&window.RD_ME.id)||'local'; PROFILES[ME]={name:(window.RD_ME&&window.RD_ME.nombre)||'este navegador'}; DBDONE=true; }
@@ -1905,7 +1911,7 @@ function rhCard(id, D) { const p = PL[id], m = p.met || {}, acc = D.acc.filter(a
       <div class="rh-kpis"><div><b>${m.area ? rhN(m.area) : '—'}</b><span>m²</span></div><div><b>${m.ops ? rhN(m.ops) : '—'}</b><span>personas</span></div>
         ${oee != null ? `<div><b>${oee.toFixed(1)}%</b><span>OEE · 30 días</span></div>` : `<div><b>${acc.length}</b><span>acciones abiertas</span></div>`}</div>
       <p class="rh-mas">${[oee != null ? `${acc.length} acciones abiertas` : '', solo ? '' : `${proj} proyecto${proj === 1 ? '' : 's'} en el portafolio`, `${D.yz[id] || 0} yamazumi${D.yz[id] === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</p>
-      <div class="rh-acc"><button class="rh-b pri" data-rh-plant="${id}">Abrir gemelo</button>${vsm ? `<button class="rh-b" data-rh-vsm="${vsm}">VSM</button>` : ''}${solo ? '' : `<button class="rh-b" data-rh-mc="${id}">Mejora continua</button>`}</div></div></article>`; }
+      <div class="rh-acc"><button class="rh-b pri" data-rh-plant="${id}">Abrir gemelo</button>${vsm ? `<button class="rh-b" data-rh-vsm="${vsm}">VSM</button>` : ''}${solo ? '' : `<button class="rh-b" data-rh-mc="${id}">Mejora continua</button>`}${twinAlt(p,'class="rh-b" style="text-decoration:none"')}</div></div></article>`; }
 function rhRender() { const el = document.getElementById('rdHome'); if (!el) return; const D = RH.data || { acc: [], crono: {}, yz: {}, noTakt: [] }, mode = rhMode(), me = window.RD_ME || {}, P = window.RD_PERM;
   const h = new Date().getHours(), hola = (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches') + (me.nombre ? ', ' + esc(String(me.nombre).split(' ')[0]) : '');
   const ids = rhPlants(), pend = rhPend(D), edit = !P || P.edit, solo = P && P.solo;
@@ -2241,7 +2247,7 @@ function renderPlantas(focusId){
       <p class="note">${esc(p.focus)}</p>
       ${locBlock(id)}
       <div class="src"><span class="chip ${p.kind==='PDF'?'pdf':'dwg'}">${p.kind}</span> ${esc(p.file)}<br>Plano ${esc(p.drawn)} · gemelo construido ${esc(p.built)} · alturas y modelos 3D <span class="chip est">EST</span></div>
-      <div class="row"><span class="sq">${'SQDCP'.split('').map(k=>`<i class="${t?.cats?.[k]?.st||''}">${k}</i>`).join('')}</span>${n?`<span class="badge">OPEX ${n}</span>`:''}<span style="flex:1"></span><a class="btn sm" href="${twinHref(p)}" target="_blank" rel="noopener">Gemelo solo ↗</a><button class="btn sm prim" data-enter="${id}">Entrar</button></div></div>`; }).join('');
+      <div class="row"><span class="sq">${'SQDCP'.split('').map(k=>`<i class="${t?.cats?.[k]?.st||''}">${k}</i>`).join('')}</span>${n?`<span class="badge">OPEX ${n}</span>`:''}<span style="flex:1"></span><a class="btn sm" href="${twinHref(p)}" target="_blank" rel="noopener">Gemelo solo ↗</a>${twinAlt(p,'class="btn sm"')}<button class="btn sm prim" data-enter="${id}">Entrar</button></div></div>`; }).join('');
   const pend=ORDER.filter(id=>!PL[id].exact).length;
   body().innerHTML=`<h3>Plantas de la red</h3><p class="note">Clic en una planta del mapa o en <b>Entrar</b>. Las cuatro plantas con gemelo usan el mismo motor y el mismo puente con la red; cada una se descarga solo al entrar.</p>
     ${pend?`<div class="banner">${pend} de ${ORDER.length} plantas tienen ubicación aproximada (alrededor de la cabecera municipal). Fíjalas con las coordenadas de Google Maps y el mapa las coloca en su punto real para todos.</div>`:''}${cards}

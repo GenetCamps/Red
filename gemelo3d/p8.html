@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- armado por herramientas/publicar/armar.py: vive en gemelo3d/; usuarios.js, acceso.js y datos/base.js son los del sitio (../) -->
+<!-- generado por herramientas/extraer/paginas.py desde index.html: no editar a mano -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="rd-planta" content="p8">
+<meta name="rd-sitio" content="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>P8 · Gemelo DAIMAY</title>
+<!-- acceso de la Red, tal cual (sin editar): usuarios, sesión, niveles y plantas -->
+<script src="../usuarios.js"></script>
+<script src="../acceso.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- fuentes sin bloquear: si Google Fonts no responde (red de planta), el gemelo arranca con las del sistema -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="estilo/gemelo.css">
+<link rel="stylesheet" href="estilo/editor.css">
+<script src="vendor/babylonjs-9.38.1/babylon.js"></script>
+<script src="vendor/babylonjs-9.38.1/babylonjs.loaders.min.js"></script>
+<!-- datos oficiales de la Red (escenarios, inventario…): semilla del modo «este navegador» -->
+<script src="../datos/base.js"></script>
+</head>
+<body class="rd-cargando" data-vista="operacion" data-tema="claro">
+<canvas id="c" touch-action="none" aria-label="Vista 3D de la planta"></canvas>
+
+<div id="rd-carga" class="rd-carga" role="status" aria-live="polite">
+  <div class="rd-carga__caja">
+    <div class="rd-marca rd-marca--grande">DAIMAY</div>
+    <h1 id="rd-carga-tit">Gemelo digital</h1>
+    <p>Red DAIMAY · vista 3D de la planta</p>
+    <div class="rd-carga__barra"><div id="rd-carga-bar"></div></div>
+    <div id="rd-carga-txt" class="rd-carga__txt">Cargando…</div>
+  </div>
+</div>
+<noscript><p style="position:fixed;inset:auto 0 24px;text-align:center;color:#fff;z-index:60">Este gemelo necesita JavaScript.</p></noscript>
+
+<script type="module" src="motor/gemelo.js"></script>
+</body>
+</html>

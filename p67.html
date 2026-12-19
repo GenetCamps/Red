@@ -2196,7 +2196,7 @@ function defaultScenario(){
 
 let SCN=defaultScenario();
 let SCENARIOS=new Map([[SCN.id,clone(SCN)]]);
-let DB=null, COL=null, saveState='local', saveTimer=null, saving=Promise.resolve(), localRev=0;
+let DB=null, COL=null, saveState='local', saveTimer=null, saving=Promise.resolve(), localRev=0, scnListo=false;
 const CLIENT=uid('c');
 function setSave(st,msg){ saveState=st; const el=$('#saveState'); if(!el) return; el.dataset.st=st;
   setTimeout(()=>{ try{ edRenderBar(); }catch(_){} },0);
@@ -2204,6 +2204,7 @@ function setSave(st,msg){ saveState=st; const el=$('#saveState'); if(!el) return
 function scheduleSave(){
   SCENARIOS.set(SCN.id, clone(SCN));
   if(!COL){ localSave(); return; }
+  if(!scnListo) return;   // F7: hasta que llegue lo guardado no se escribe (el cambio provisional se descarta al cargarlo)
   setSave('saving'); clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{ const body=clone(SCN); body.rev=++localRev; body.by=CLIENT; body.updated=Date.now();
     saving=saving.then(()=>COL.doc(SCN.id).set(body)).then(()=>setSave('saved')).catch(e=>setSave('error', e?.code==='quota_exceeded'?'Sin espacio para más escenarios: elimina alguno':'No se pudo guardar ('+(e?.code||'error')+')')); }, 650);
@@ -2238,7 +2239,7 @@ async function initDB(){
     const d=await window.claude.use('db'); if(!d){ setSave('local'); return; }
     DB=d; COL=DB.collection('scenarios'); setSave('saved','Conectando…');
     DB.doc('plant/params').onSnapshot(sn=>{ if(sn.exists){ PLANT=clone(sn.data()); renderDemand(); updateLineSigns(); renderScenarioUI(); } }, ()=>{});
-    COL.onSnapshot(snap=>{
+    COL.onSnapshot(snap=>{ scnListo=true;
       const map=new Map(); snap.docs.forEach(doc=>{ if(doc.exists) map.set(doc.id, doc.data()); });
       if(!map.size){ setSave('saved','Listo · se guarda al primer cambio'); return; }
       const mine=SCN.id;
@@ -4133,7 +4134,7 @@ function invIdx(code){
   return -1;
 }
 let INV=new Map();            // code -> {e:'ok'|'blq'|'cua', o:'csv'|'man', t, it:[{s,n,q,l,c,f}]}
-let INV_META=null, INV_COL=null, invSaving=Promise.resolve(), invColor='estado', invUserView=false, invSel=-1, invHits=[];
+let INV_META=null, INV_COL=null, invSaving=Promise.resolve(), invPend=0, invEcoPend=null, invColor='estado', invUserView=false, invSel=-1, invHits=[];
 const INV_ST={ ok:{n:'Ocupada',c:'#3FB27F'}, vac:{n:'Vacía',c:'#4a5560'}, blq:{n:'Bloqueada',c:'#d6453a'}, cua:{n:'Cuarentena',c:'#FFB020'} };
 const INV_CLI_PAL=['#4C8DFF','#2bb5c4','#9b7bff','#e66fb0','#b6d24a','#ff8a3d','#8aa0b8','#5fd3a0','#c9a26b','#7fb0ff'];
 const invState=r=>!r?'vac':r.e==='blq'?'blq':r.e==='cua'?'cua':(r.it&&r.it.length?'ok':'vac');
@@ -4342,14 +4343,17 @@ function invPersist(codes,meta){
   if(!INV_COL){ try{ localStorage.setItem(INV_LS,JSON.stringify({inv:Object.fromEntries(INV),meta:INV_META})); invSaveMsg('saved','Guardado en este navegador'); }catch(e){ invSaveMsg('error','No se pudo guardar en este navegador'); } return; }
   const chunks=[...new Set(codes.map(invChunkOf))];
   invSaveMsg('saving','Guardando…');
+  const lotes=chunks.map(ch=>[ch,invChunkData(ch)]), metaDoc=meta?{meta:JSON.parse(JSON.stringify(INV_META||{}))}:null; invPend++;
   invSaving=invSaving.then(async()=>{
-    try{ for(const ch of chunks) await INV_COL.doc(ch).set(invChunkData(ch));
-      if(meta) await INV_COL.doc('meta').set({meta:INV_META||{}});
+    try{ for(const [ch,data] of lotes) await INV_COL.doc(ch).set(data);
+      if(metaDoc) await INV_COL.doc('meta').set(metaDoc);
       invSaveMsg('saved','Guardado y compartido'); }
     catch(e){ invSaveMsg('error', e?.code==='quota_exceeded'?'Sin espacio en la base compartida':'No se guardó ('+(e?.code||'error')+')'); }
+    finally{ if(--invPend===0 && invEcoPend){ const e=invEcoPend; invEcoPend=null; invEco(e.m,e.meta); } }
   });
 }
 function invSaveMsg(st,msg){ const el=$('#invSave'); if(el){ el.dataset.st=st; el.textContent=msg; } }
+function invEco(m,meta){ INV=m; INV_META=meta; invAutoView(); invRefresh(); invSaveMsg('saved', INV.size?'Compartido con quien abre este gemelo':'Listo · se guarda al cargar inventario'); }
 async function invInit(){
   let d=null; try{ d=await window.claude?.use?.('db'); }catch(_){}
   if(!d && typeof NET_EMB!=='undefined' && NET_EMB && (invInit.n=(invInit.n||0)+1)<8){ setTimeout(invInit,2500); return; }
@@ -4359,7 +4363,7 @@ async function invInit(){
   INV_COL.onSnapshot(snap=>{
     const m=new Map(); let meta=null;
     snap.docs.forEach(doc=>{ if(!doc.exists) return; const v=doc.data(); if(doc.id==='meta') meta=v.meta||null; else Object.entries(v.locs||{}).forEach(([k,r])=>m.set(k,r)); });
-    INV=m; INV_META=meta; invAutoView(); invRefresh(); invSaveMsg('saved', INV.size?'Compartido con quien abre este gemelo':'Listo · se guarda al cargar inventario');
+    if(invPend>0){ invEcoPend={m,meta}; return; } invEco(m,meta);
   }, e=>invSaveMsg('error','Guardado compartido no disponible ('+e.code+')'));
 }
 function invAutoView(){ if(!invUserView && $('#invShow')) $('#invShow').checked=INV.size>0; }
