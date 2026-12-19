@@ -852,8 +852,8 @@ async function resolveNames(ids){ if(!USER) return; const u=[...new Set(ids.filt
 const who = id => (id && PROFILES[id]?.name) || (id? 'alguien del equipo':'—');
 /* =================================================================== MODO ESTÁTICO (GitHub Pages): base de datos local con la misma API */
 const STATIC = !window.claude?.use;
-/* F7 · armar.py: gemelo que abre el hub. Variante «convive»: el actual por omisión; ?g3d=1 abre el Babylon y ?g3d=0 el actual. */
-const G3D = (()=>{ try{ const v=new URLSearchParams(location.search).get('g3d'); if(v==='1') return true; if(v==='0') return false; }catch(_){} return false; })();
+/* F7 · armar.py: gemelo que abre el hub. Variante «cambio»: Babylon (gemelo3d/) por omisión; ?g3d=1 abre el Babylon y ?g3d=0 el actual. */
+const G3D = (()=>{ try{ const v=new URLSearchParams(location.search).get('g3d'); if(v==='1') return true; if(v==='0') return false; }catch(_){} return true; })();
 const LKEY = 'reddaimay_db_v1';
 const LocalDB = (()=>{
   let mem = null, memOnly = false;
