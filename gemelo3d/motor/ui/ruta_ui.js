@@ -118,7 +118,10 @@ export function crearEditorRuta(U){
     const opP = (sel) => (r.stops || []).map((s, i) => h('option', { value:i, selected:i === sel ? '' : null }, `${i + 1}. ${stopName(G, s, i)}`));
     const aS = h('select', { class:'rd-input rd-sel', 'aria-label':'Engancha en la parada' }, ...opP(0));
     const bS = h('select', { class:'rd-input rd-sel', 'aria-label':'Suelta en la parada' }, ...opP(n - 1));
-    const partes = (() => { try { return G.invd?.partes?.() || []; } catch (e) { return []; } })();
+    // Revisión INV-PARRAS: el inventario Plex (soloNavegador) no se ofrece como carga: r.racks va en el escenario de la base
+    // compartida y llevaría número de parte, descripción y cantidad reales. «Cosa nueva» y «Objeto del plano» siguen igual.
+    const soloNav = !!G.invd?.soloNavegador;
+    const partes = soloNav ? [] : (() => { try { return G.invd?.partes?.() || []; } catch (e) { return []; } })();
     const o = elegido || (U.sel && !U.sel.runner && G.OBJ?.has?.(U.sel.id) ? U.sel : null), okO = o && (G.simu?.cargas?.ok?.(o.id) ?? true);
     const elegir3D = () => { cerrar(); ER.elegirObj = obj => dialogoCarga(r, obj); pista.textContent = 'Haz clic en el rack, carro o tarima que va a llevar · Esc cancela'; };
     let modo = okO ? 'obj' : partes.length ? 'inv' : 'nueva';
@@ -135,7 +138,7 @@ export function crearEditorRuta(U){
           o ? (okO ? h('div', {}, h('p', { class:'rd-nota' }, `Lleva «${o.n || o.id}».`), fila('Llevar una copia (el original se queda)', copia))
             : h('p', { class:'rd-nota' }, `«${o.n || o.id}» mide más de 4.5 m: no cabe como carga.`)) : h('p', { class:'rd-nota' }, 'Todavía no eliges el objeto.'),
           h('button', { class:'rd-btn rd-btn--chico', type:'button', style:{ marginTop:'6px' }, on:{ click:elegir3D } }, o ? 'Elegir otro en el 3D' : 'Elegir en el 3D')) : null,
-        modo === 'inv' ? (partes.length ? fila('Número de parte', pS) : h('p', { class:'rd-nota' }, 'No hay inventario cargado: usa «Cosa nueva».')) : null,
+        modo === 'inv' ? (partes.length ? fila('Número de parte', pS) : h('p', { class:'rd-nota' }, soloNav ? 'El inventario de Plex es de prueba y solo vive en este navegador: no se pone en rutas compartidas. Usa «Cosa nueva».' : 'No hay inventario cargado: usa «Cosa nueva».')) : null,
         modo === 'nueva' ? fila('Qué es', nN) : null,
         fila('Engancha en', aS), fila('Suelta en', bS),
         h('div', { style:{ display:'flex', gap:'8px', justifyContent:'flex-end', marginTop:'14px' } },

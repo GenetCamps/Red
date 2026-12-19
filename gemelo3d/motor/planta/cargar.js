@@ -1,5 +1,5 @@
 // Arma la planta completa a partir del JSON rd-planta: piso, nave, andenes, equipos, almacén, personas y flota
-import { B, vistaDesdeJSON, efectosGrande, F6_REND, DIR_Q, crearMedidor, materialesFijos, congelarMateriales } from '../nucleo/escena.js';
+import { B, vistaDesdeJSON, efectosGrande, F6_REND, DIR_Q, P67R, crearMedidor, materialesFijos, congelarMateriales } from '../nucleo/escena.js';
 import { crearPiso } from '../nucleo/piso.js';
 import { armarObjeto, TIPOS } from '../catalogo/tipos.js';
 import { armarNave, armarAnden, letrero } from '../catalogo/nave.js';
@@ -203,7 +203,42 @@ export function optimizarEstaticos(G, objs){
     if (src.metadata?.rackVar === 'vacia') m.setEnabled(false);
     // el clic en una pieza del lote regresa el equipo correcto (un lugar libre no regresa nada)
     m.metadata = { get oid(){ const pk = L.ultimoPick; if (L.enPick) return 'lote'; const r = pk && pk.pickedMesh === m && pk.thinInstanceIndex >= 0 ? lt.recs[pk.thinInstanceIndex] : null; return r && !r.libre ? r.o.id : null; } };
+    if (P67R) ponerLejos(lt);
   }
+  /* P67R · modelo de lejos de un lote (racks con tarimas: metadata.lejos de la fuente, ver catalogo/tipos_industria.js).
+     Es un nivel de detalle de la malla del lote: Babylon dibuja el modelo de lejos en su lugar (vista y mapa de sombras) cuando el
+     centro del lote está a más de D + radio del lote, con D = distancia a la que el error del modelo (lejosErr, m) mide 1 px en la
+     pantalla actual. Así el punto del lote más cercano a la cámara está al menos a D. La malla de lejos comparte los arreglos de
+     matrices y atributos del lote (mismas posiciones, colores y lugares vacíos) y su búfer se refresca junto con el del lote, así
+     que sacar, meter, ocultar, capas, racks del inventario y reagrupar siguen igual. El clic sigue en la malla del lote. */
+  L.lejos = [];
+  function ponerLejos(lt){
+    const m = lt.mesh, vd = lt.src?.metadata?.lejos?.(); if (!vd || !m || m.fus || !m.hasThinInstances) return;
+    const lm = new B.Mesh('lejos_' + m.name, S); vd.applyToMesh(lm); lm.material = m.material;
+    lm.receiveShadows = true; lm.isPickable = false; lm.alwaysSelectAsActiveMesh = false; lm.freezeWorldMatrix();
+    const copiar = k => { if (k === 'matrix') { const d = m._thinInstanceDataStorage.matrixData; if (d) lm.thinInstanceSetBuffer('matrix', d, 16, false); return; }
+      const u = m._userThinInstanceBuffersStorage; if (u?.data?.[k]) lm.thinInstanceSetBuffer(k, u.data[k], u.strides[k], false); };
+    copiar('matrix'); for (const k of Object.keys(m._userThinInstanceBuffersStorage?.data || {})) copiar(k);
+    lm.thinInstanceRefreshBoundingInfo(false);
+    // el lote cambia sus arreglos (llenar) o los escribe en su lugar (thinInstanceSetMatrixAt): la malla de lejos va igual
+    const setBuf = m.thinInstanceSetBuffer.bind(m), upd = m.thinInstanceBufferUpdated.bind(m);
+    // (revisión P67R) Babylon guarda 'color' como 'instanceColor': sin traducir la clave, un llenar() posterior no llegaba a la malla de lejos
+    m.thinInstanceSetBuffer = (k, buf, st, est) => { const r = setBuf(k, buf, st, est); if (!lm.isDisposed()) copiar(k === B.VertexBuffer.ColorKind ? B.VertexBuffer.ColorInstanceKind : k); return r; };
+    m.thinInstanceBufferUpdated = k => { upd(k); if (!lm.isDisposed()) lm.thinInstanceBufferUpdated(k); };
+    const E = { m, lm, err:+lt.src.metadata.lejosErr || .1, D:-1 }; L.lejos.push(E);
+    m.onDisposeObservable.add(() => { lm.dispose(); const i = L.lejos.indexOf(E); if (i >= 0) L.lejos.splice(i, 1); });
+    ajustarLejos(E);
+  }
+  const LEJOS_MIN = 40;
+  function ajustarLejos(E){
+    const cam = ctx.cam, H = Math.max(1, ctx.engine.getRenderHeight()), k = 2 * Math.tan((cam.fov || .96) / 2);
+    const D = Math.round(Math.max(LEJOS_MIN, E.err * H / k) + E.m.getBoundingInfo().boundingSphere.radiusWorld);
+    if (D === E.D) return; E.D = D;
+    if (E.m.getLODLevels().some(l => l.mesh === E.lm)) E.m.removeLODLevel(E.lm);
+    E.m.addLODLevel(D, E.lm);
+  }
+  L.ajustarLejos = () => { for (const E of L.lejos) ajustarLejos(E); };
+  if (P67R && !ctx._lejosResize) { ctx._lejosResize = true; ctx.engine.onResizeObservable.add(() => G.lotes?.ajustarLejos?.()); }
   for (const lt of lotes.values()) armarLote(lt);
   tocados.clear();
   // 2b) F6 · lotes chicos fundidos por material (ver «fusión» abajo): cientos de llamadas de dibujo menos
@@ -249,6 +284,7 @@ export function optimizarEstaticos(G, objs){
     o._lote.forEach(r => r.lt.mesh.thinInstanceRefreshBoundingInfo(false));
     o._agrupado = true; o._caja = cajaDe(o._lote.map(r => { const bb = r.lt.src.getBoundingInfo().boundingBox; const a = B.Vector3.TransformCoordinates(bb.minimum, r.W), b = B.Vector3.TransformCoordinates(bb.maximum, r.W); return { min:B.Vector3.Minimize(a, b), max:B.Vector3.Maximize(a, b) }; }));
     fijarCaja(o); congelar(o); L.sacados.delete(o); o._alMeter?.();
+    if (P67R) L.ajustarLejos?.();             // P67R: el lote pudo crecer (equipo movido lejos): distancia del modelo de lejos al día
   };
   // ocultar / mostrar un objeto agrupado sin sacarlo del lote (monito que tomó un modelo animado)
   L.ocultar = (o, si) => { o._oculto = !!si; if (o._agrupado) for (const r of o._lote) r.lt.mesh.thinInstanceSetMatrixAt(r.idx, si ? CERO : r.W, true); };
@@ -268,6 +304,7 @@ export function optimizarEstaticos(G, objs){
       lt.mesh.setEnabled(o.node.isEnabled() && (!rv || (rv === 'vacia' ? G._cargaRacks === false : G._cargaRacks !== false)));
       if (F6.fundirSiSePuede(lt)) F6.armarTodo(); }                      // F6: el lote nuevo también se funde
     tocados.clear(); L.sacados.delete(o);
+    if (P67R) L.ajustarLejos?.();
     if (n) o._alMeter?.();
     return n > 0;
   };

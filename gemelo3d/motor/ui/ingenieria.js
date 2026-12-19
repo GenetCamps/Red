@@ -349,8 +349,9 @@ export function montarIngenieria(U, raiz){
     const f = 'u' + code + JSON.stringify(rec || null); info.hidden = false; if (!forzar && f === firmaI) return; firmaI = f;
     poner(info,
       h('div', { class:'rd-info-hd' }, h('b', {}, 'Ubicación ' + code), h('button', { class:'rd-cerrar', type:'button', 'aria-label':'Cerrar información', on:{ click:() => U.selUbicacion(null) } }, '×')),
+      ...(I?.plex && I.filasUbic ? (I.filasUbic(code) || []).slice(1).map(([a, v]) => h('div', { class:'rd-kv' }, h('span', {}, a), h('b', {}, v))) : [
       h('div', { class:'rd-kv' }, h('span', {}, 'Estado'), h('b', {}, !rec ? 'Vacía' : rec.e === 'blq' ? 'Bloqueada' : rec.e === 'cua' ? 'Cuarentena' : rec.it?.length ? 'Ocupada' : 'Vacía')),
-      ...(rec?.it || []).map(x => h('div', { class:'rd-kv' }, h('span', {}, x.s || 'Sin número'), h('b', {}, [x.q !== '' && x.q != null ? fmtI(+x.q) + ' pz' : '', x.l ? 'lote ' + x.l : '', x.c].filter(Boolean).join(' · ') || '—'))),
+      ...(rec?.it || []).map(x => h('div', { class:'rd-kv' }, h('span', {}, x.s || 'Sin número'), h('b', {}, [x.q !== '' && x.q != null ? fmtI(+x.q) + ' pz' : '', x.l ? 'lote ' + x.l : '', x.c].filter(Boolean).join(' · ') || '—')))]),
       !ro(G) && I?.abrirEdicion ? h('div', { class:'rd-acciones' }, h('button', { class:'rd-btn', type:'button', on:{ click:() => { abrir('inventario'); I.abrirEdicion(code); } } }, 'Editar ubicación')) : null);
   }
 

@@ -1,7 +1,7 @@
 // Catálogo fase 2 · equipo industrial, racks, exterior y vehículos (agente Catálogo industrial). Ver formato/FASE2.md
 // Regla de todos los tipos: largo p.l a lo largo de x local, fondo p.d a lo largo de z local, centrado en el origen, base en y = 0.
 // Proporciones y colores portados del gemelo de Three.js (fuentes/f2: p4.js, m_p67.js, m_p8.js, m_parras.js).
-import { B, L as LIN } from '../nucleo/escena.js';
+import { B, L as LIN, P67R } from '../nucleo/escena.js';
 import { MAT, instanciar, escena } from './materiales.js';
 import { rng } from '../nucleo/rng.js';
 
@@ -63,7 +63,23 @@ function cil(p, mat, col, x, y, z, dia, h, eje = 'y', tess = 18, dTop){ const vd
 function barra(p, mat, col, a, b, g = .05, redonda = true){ const A = new B.Vector3(...a), Bv = new B.Vector3(...b), d = Bv.subtract(A), len = d.length(); if (len < 1e-4) return;
   const q = new B.Quaternion(); B.Quaternion.FromUnitVectorsToRef(UPV, d.normalize(), q); const c = A.add(Bv).scale(.5);
   agregar(mat, col, redonda ? B.VertexData.CreateCylinder({ diameter:g, height:len, tessellation:8 }) : B.VertexData.CreateBox({ width:g, height:len, depth:g }), mt(c.x, c.y, c.z, q)); }
-function toro(p, mat, col, x, y, z, dia, grosor, tess = 48){ agregar(mat, col, B.VertexData.CreateTorus({ diameter:dia, thickness:grosor, tessellation:tess }), mt(x, y, z)); }
+function toro(p, mat, col, x, y, z, dia, grosor, tess = 48){ agregar(mat, col, P67R ? toroVD(dia, grosor, tess, Math.min(tess, TUBO_LADOS)) : B.VertexData.CreateTorus({ diameter:dia, thickness:grosor, tessellation:tess }), mt(x, y, z)); }
+// P67R: el toro de Babylon usa la misma teselación alrededor del anillo y alrededor del tubo. Los anillos del carrusel (tubo de
+// 11 cm, 64 × 64 = 8,192 caras cada uno) eran el 80 % de las caras de cada carrusel. Aquí el tubo lleva TUBO_LADOS lados (el
+// anillo sigue con los suyos): en un tubo de 5.5 cm de radio el polígono de 12 lados se aparta 1.9 mm del círculo. Misma forma,
+// mismas normales suaves y misma orientación que VertexData.CreateTorus (mismos ángulos de inicio).
+const TUBO_LADOS = 12;
+function toroVD(dia, grosor, tO, tI){
+  const pos = [], nor = [], uv = [], ind = [], so = tO + 1, si = tI + 1;
+  for (let i = 0; i <= tO; i++) { const a = i * TAU / tO - Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+    for (let j = 0; j <= tI; j++) { const b = j * TAU / tI + Math.PI, dx = Math.cos(b), dy = Math.sin(b);
+      // punto del tubo (dx, dy, 0) · grosor/2, corrido dia/2 en x y girado a alrededor de y (Matrix.RotationY de Babylon)
+      const px = dx * grosor / 2 + dia / 2, py = dy * grosor / 2;
+      pos.push(px * ca, py, -px * sa); nor.push(dx * ca, dy, -dx * sa); uv.push(i / tO, 1 - j / tI); } }
+  for (let i = 0; i < tO; i++) for (let j = 0; j < tI; j++) { const a = i * si + j, b = i * si + j + 1, c = (i + 1) * si + j, d = (i + 1) * si + j + 1;
+    ind.push(a, b, c, b, d, c); }
+  const vd = new B.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = ind; return vd;
+}
 function esfera(p, mat, col, x, y, z, dia, sy = 1, seg = 12){ agregar(mat, col, B.VertexData.CreateSphere({ diameter:dia, segments:seg }), mt(x, y, z, null, new B.Vector3(1, sy, 1))); }
 // cápsula a lo largo de x (tanque de gas LP): cilindro + dos medias esferas
 function capsula(p, mat, col, x, y, z, largo, dia){ const lc = Math.max(.01, largo - dia); cil(p, mat, col, x, y, z, dia, lc, 'x', 24); for (const s of [-1, 1]) esfera(p, mat, col, x + s * lc / 2, y, z, dia, 1, 16); }
@@ -82,13 +98,36 @@ function andon(p, x, y, z, alto = .9){ cil(p, MT(), '#8e969e', x, y, z, .04, alt
 // gabinete eléctrico con puerta, jaladera y pantalla en la cara +z
 function gabinete(p, x, z, w, h, d, col = '#e4e7ea'){ caja(p, S(), col, x, 0, z, w, h, d); caja(p, S(), '#c9cdd1', x, h, z, w + .03, .04, d + .03); caja(p, CR(), '#ffffff', x + w * .32, h * .45, z + d / 2 + .015, .03, .22, .03); pantalla(p, x - w * .1, h * .62, z + d / 2 + .005, Math.min(.45, w * .6), .36); }
 // tarima de madera (vista desde 10–30 m: tablas y patines)
-function tarima(p, x, y, z, w, d){ caja(p, S(), '#a07a4c', x, y + .1, z, w, .035, d); for (const s of [-1, 0, 1]) caja(p, S(), '#8a663d', x + s * (w / 2 - .05), y, z, .1, .1, d); caja(p, S(), '#9a7449', x, y, z, w, .02, d * .96); }
+// P67R · modelo de lejos de los racks (TARIMA_SIMPLE, solo mientras se arma ese modelo): la tarima son 5 cajas (60 caras) y en una
+// bahía llena son ~60 % de sus caras. De lejos va en 2 cajas: la tabla de arriba igual y debajo un bloque del color de los patines
+// donde estaban patines, huecos de 8 cm y tabla de abajo. Ver lejosDe() y planta/cargar.js (distancia de 1 px de pantalla).
+let TARIMA_SIMPLE = false;
+function tarima(p, x, y, z, w, d){ caja(p, S(), '#a07a4c', x, y + .1, z, w, .035, d); if (TARIMA_SIMPLE) { caja(p, S(), '#8a663d', x, y, z, w, .1, d); return; } for (const s of [-1, 0, 1]) caja(p, S(), '#8a663d', x + s * (w / 2 - .05), y, z, .1, .1, d); caja(p, S(), '#9a7449', x, y, z, w, .02, d * .96); }
 const MARRON = new Set(['#9c7646', '#a8824f', '#c7a574', '#b98a55', '#c49a66', '#a87d4a', '#d8c9a8', '#b08652', '#c49a63', '#b8915f']);
 function bulto(p, x, y, z, w, h, d, col){ if (MARRON.has(col)) caja(p, MAT.carton, col === '#d8c9a8' || col === '#c7a574' ? '#f4ece0' : '#ffffff', x, y, z, w, h, d); else { caja(p, S(), col, x, y, z, w, h, d); caja(p, S(), col, x, y + h, z, w * .9, .015, d * .9); } }
 // instancia de un sub-modelo colgada del nodo del objeto (racks por bahía, carrusel); lleva el oid para el clic
-function subInst(node, key, build, x = 0, z = 0, padre = null, esc = null){
+function subInst(node, key, build, x = 0, z = 0, padre = null, esc = null, lejos = false){
   const ms = instanciar(key, lote(build), node);
+  if (lejos && P67R) conLejos(ms, key, build);
   ms.forEach(i => { i.position.set(x, 0, z); if (esc) i.scaling.set(esc[0], esc[1], esc[2]); if (padre) i.parent = padre; i.metadata = { ...(i.metadata || {}), suelta:true, oid:node.name }; });
+  return ms;
+}
+// P67R · modelo de lejos de un sub-modelo con tarimas (racks): se arma una sola vez por clave, con TARIMA_SIMPLE, y queda como
+// VertexData por material. La fuente lo ofrece en metadata.lejos() (null si no ahorra al menos 15 % de caras) y metadata.lejosErr
+// (m: lo más que se aparta la forma de lejos, aquí los huecos de 8 cm de la tarima). planta/cargar.js lo pone como nivel de
+// detalle de los lotes cuando ese error mide menos de 1 px en pantalla.
+const LEJOS = new Map();
+function lejosDe(key, build){
+  let r = LEJOS.get(key); if (r) return r;
+  const root = new B.TransformNode('lejos_' + key, escena()); TARIMA_SIMPLE = true;
+  try { lote(build)(root); } finally { TARIMA_SIMPLE = false; }
+  r = new Map(); for (const m of root.getChildMeshes(false)) r.set(m.material, B.VertexData.ExtractFromMesh(m, false, true));
+  root.dispose(); LEJOS.set(key, r); return r;
+}
+function conLejos(ms, key, build){
+  for (const i of ms) { const s = i.sourceMesh; if (!s || s.metadata?.lejos) continue;
+    s.metadata = { ...(s.metadata || {}), lejosErr:.1,
+      lejos:() => { const vd = lejosDe(key, build).get(s.material); return vd && vd.indices.length < .85 * s.getTotalIndices() ? vd : null; } }; }
   return ms;
 }
 // medida «de cuadrícula»: escalones de 8 % (el modelo se arma a esa medida y la instancia se estira a la huella exacta, ±4 % como máximo)
@@ -198,12 +237,12 @@ function rackPiso(r, c, v){                            // posiciones de piso: ma
 }
 function armarRack(node, p){
   const c = rackCfg(p), Dq = cuad(c.D), ez = c.D / Dq, base = `${c.k}|${Dq}|${c.m}|${c.H}|${c.lv.join(',')}|${c.f}|${c.zona || ''}|${c.cols ? c.cols.join('') : ''}`;
-  if (c.k === 'kanban') { const v = variante(p, 3), Lq = cuad(c.L); subInst(node, `rk_kan|${Lq}|${Dq}|${v}`, r => rackKanban(r, Lq, Dq, v), 0, 0, null, [c.L / Lq, 1, ez]); return; }
-  if (c.k === 'piso') { const v = variante(p, 3), Lq = cuad(c.L), cc = { ...c, L:Lq, D:Dq }; subInst(node, `rk_piso|${Lq}|${c.npos}|${base}|${v}`, r => rackPiso(r, cc, v), 0, 0, null, [c.L / Lq, 1, ez]); return; }
+  if (c.k === 'kanban') { const v = variante(p, 3), Lq = cuad(c.L); subInst(node, `rk_kan|${Lq}|${Dq}|${v}`, r => rackKanban(r, Lq, Dq, v), 0, 0, null, [c.L / Lq, 1, ez], true); return; }
+  if (c.k === 'piso') { const v = variante(p, 3), Lq = cuad(c.L), cc = { ...c, L:Lq, D:Dq }; subInst(node, `rk_piso|${Lq}|${c.npos}|${base}|${v}`, r => rackPiso(r, cc, v), 0, 0, null, [c.L / Lq, 1, ez], true); return; }
   const bl = c.L / c.nb, blq = cuad(bl), v0 = CONT++;
   for (let b = 0; b < c.nb; b++) { const v = (v0 + b * 7) % 3, x = -c.L / 2 + (b + .5) * bl;
     // bahía con carga (lo de siempre) y la misma bahía vacía, apagada: se intercambian mientras se ve el inventario (sin dibujos de más)
-    subInst(node, `rk_bay|${blq}|${c.ppb}|${base}|${v}`, r => bahiaRack(r, { ...c, D:Dq }, blq, v), x, 0, null, [bl / blq, 1, ez]).forEach(i => varRack(i, 'llena'));
+    subInst(node, `rk_bay|${blq}|${c.ppb}|${base}|${v}`, r => bahiaRack(r, { ...c, D:Dq }, blq, v), x, 0, null, [bl / blq, 1, ez], true).forEach(i => varRack(i, 'llena'));
     subInst(node, `rk_bayv|${blq}|${c.ppb}|${base}|${v}`, r => bahiaRack(r, { ...c, D:Dq }, blq, v, 'est'), x, 0, null, [bl / blq, 1, ez]).forEach(i => { varRack(i, 'vacia'); i.setEnabled(false); }); }
   subInst(node, `rk_fin|${base}`, r => marcoRack(r, 0, lineasFondo(Dq, c.m), c.H), c.L / 2 - .04, 0, null, [1, 1, ez]);
 }

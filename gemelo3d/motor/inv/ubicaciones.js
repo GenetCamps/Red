@@ -75,8 +75,77 @@ export function armarUbicaciones(racks, planta){
   return { locs, idx, chunkDe, p8, fmt, n:locs.length };
 }
 
+// ---------- Piloto Plex (Parras, 19-dic-2026): códigos iguales a los de Plex ----------
+// planta.inventario = { esquema:'plex', zonas:[{ c, n, x, z | en, l, d, re?, bandeja?, otras?, k? }], bandeja:{ x, z, cols, paso } }
+// Racks: objetos rack con p.plex ('P3'), p.sec (secciones) y p.niv ('ABCD', A = primer nivel) → 'RACK P3-6A' = rack P3, sección 6, nivel A
+// (confirmado por el usuario el 19-dic-2026). Zonas: k 'cua' (cuarentena), k 'stg' (staging: cuenta como colgado), aviso (texto en la tarjeta).
+// Áreas de piso: una ubicación por área, con el nombre de Plex en mayúsculas ('CUARENTENA PARRAS'); su pila va en x/z, en una celda
+// («en») o en la bandeja. Orden: racks por número, sección y nivel; luego las áreas en el orden del JSON.
+export const PLEX_RE = /^(?:RACK)?\s*P\s*0*(\d{1,3})\s*-\s*0*(\d{1,3})\s*([A-Z])$/;
+// nombre normalizado para casar áreas: minúsculas, sin acentos ni signos y sin ceros a la izquierda (Line 01 = Line 1)
+export const normZona = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(^|[^0-9])0+(?=\d)/g, '$1');
+export const esPlex = planta => planta?.inventario?.esquema === 'plex';
+
+function lugarZona(z, planta){
+  if (Number.isFinite(+z.x) && Number.isFinite(+z.z)) return { x:+z.x, z:+z.z };
+  const c = z.en && (planta.celdas || []).find(k => k.id === z.en);
+  if (c?.a && c?.b) return { x:(c.a[0] + c.b[0]) / 2, z:Math.max(c.a[1], c.b[1]) - 2 };      // en la celda, junto a su pasillo
+  const q = z.en && (planta.poi || []).find(k => k.id === z.en);
+  if (q?.p) return { x:q.p[0], z:q.p[1] };
+  return null;
+}
+// cobertura: objetivo = semanas por omisión para las partes sin objetivo propio; margen = tramo ámbar (objetivo × (1 + margen)).
+// Acepta el formato anterior { ideal, exceso } (exceso → objetivo).
+export function cobCfg(c = {}){ const o = +(c.objetivo ?? c.exceso ?? 8), m = +(c.margen ?? .5); return { objetivo:o > 0 ? o : 8, margen:m >= 0 ? m : .5 }; }
+export function ubicacionesPlex(planta){
+  const cfg = planta.inventario || {}, num = o => parseInt(String(o.p?.plex || '').replace(/\D/g, ''), 10) || 0;
+  const objs = (planta.objetos || []).filter(o => o.tipo === 'rack' && o.p?.plex).sort((a, b) => num(a) - num(b));
+  const locs = [], racks = [], oidDeRi = new Map();
+  objs.forEach((o, ri) => {
+    const r = rackDeJSON(o), p = o.p, sec = Math.max(1, +p.sec || Math.round((+p.n || 2) / 2)), niv = String(p.niv || 'ABCD').toUpperCase();
+    racks[ri] = r; oidDeRi.set(ri, o.id);
+    const lv = Array.isArray(p.lv) && p.lv.length >= niv.length ? p.lv.map(Number) : [0, 1.55, 3.1, 4.65, 6.2].slice(0, niv.length), H = +p.H || 5.8;
+    const L0 = r.l, Dd = r.d, nombre = String(p.plex).toUpperCase();
+    for (let s = 1; s <= sec; s++) for (let li = 0; li < niv.length; li++) {
+      const y = lv[li], techo = (lv[li + 1] ?? H) - y;
+      locs.push({ code:`RACK ${nombre}-${s}${niv[li]}`, ri, g:{ u:-L0 / 2 + (s - .5) * (L0 / sec), v:0, len:Math.max(.3, L0 / sec - .16), y:y + (li ? .12 : 0) + .01, h:Math.max(.3, techo - .3), d:Math.max(.3, Dd - .14) },
+        desc:`Rack ${nombre} · sección ${s} · nivel ${niv[li]}${li ? '' : ' (primer nivel)'}` });
+    }
+  });
+  // áreas de piso (zonas): pila en el plano o en la bandeja
+  const B = cfg.bandeja || {}, cols = Math.max(1, +B.cols || 2), paso = +B.paso || 3.2;
+  let kb = 0; const zonas = [];
+  for (const z of cfg.zonas || []) {
+    let pos = z.bandeja ? null : lugarZona(z, planta), enBandeja = !pos;
+    if (enBandeja) { pos = { x:(+B.x || 0) + (kb % cols) * paso, z:(+B.z || 0) + Math.floor(kb / cols) * paso }; kb++; }
+    const l = enBandeja ? 2.4 : +z.l || 2.4, d = enBandeja ? 2.4 : +z.d || 2.4;
+    const loc = { code:String(z.c).toUpperCase(), ri:-1, zona:true, k:z.k || '', bandeja:enBandeja, otras:!!z.otras, n:z.n || z.c, aviso:z.aviso || '',
+      w:{ x:pos.x, z:pos.z, rot:+z.rot || 0 }, g:{ u:0, v:0, len:l, y:.01, h:1, d },
+      desc:`Área de piso${enBandeja ? ' · en la bandeja (sin lugar en el plano)' : ''}${z.nota ? ' · ' + z.nota : ''}` };
+    locs.push(loc); zonas.push({ loc, re:z.re ? new RegExp(z.re) : null, al:[z.c, ...(z.alias || [])].map(normZona) });
+  }
+  const IDX = new Map(); locs.forEach((x, i) => IDX.set(x.code, i));
+  const ZN = new Map(); zonas.forEach(z => z.al.forEach(a => ZN.set(a, IDX.get(z.loc.code))));
+  const iOtras = (() => { const z = zonas.find(z => z.loc.otras); return z ? IDX.get(z.loc.code) : -1; })();
+  // lectura flexible: «Rack P3-6A», «RACK P3-6A», «P3-6A», «P03-06A», «rack p3 - 6a»; áreas por nombre (sin acentos ni mayúsculas)
+  function idx(code){
+    const c = String(code || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    if (IDX.has(c)) return IDX.get(c);
+    const m = c.match(PLEX_RE);
+    if (m) { const k = `RACK P${+m[1]}-${+m[2]}${m[3]}`; return IDX.has(k) ? IDX.get(k) : -1; }
+    const nz = normZona(c); if (!nz) return -1;
+    if (ZN.has(nz)) return ZN.get(nz);
+    for (const z of zonas) if (z.re && z.re.test(nz)) return IDX.get(z.loc.code);
+    return -1;
+  }
+  const chunkDe = code => 'c' + String(Math.floor(idx(code) / CHUNK)).padStart(2, '0');
+  return { locs, idx, chunkDe, p8:false, plex:true, fmt:cfg.fmt || 'RACK P3-6A', n:locs.length, racks, oidDeRi, fuente:'plex', iOtras,
+    nZonas:zonas.length, soloNavegador:cfg.soloNavegador !== false, cob:cobCfg(cfg.cobertura) };
+}
+
 // ubicaciones de una planta Babylon: { locs, idx, …, racks (arreglo por ri), oidDeRi: Map ri → id del objeto, fuente }
 export function ubicacionesDePlanta(planta){
+  if (esPlex(planta)) return ubicacionesPlex(planta);
   const { mapa, fuente } = indicesRack(planta);
   const racks = [], oidDeRi = new Map();
   for (const o of planta?.objetos || []) {

@@ -2,6 +2,7 @@
 // marco de selección y pines de búsqueda. Todo en instancias delgadas: 3 dibujos en total.
 // No toca las tarimas ni los huecos de vida/almacen.js (G.inv): son otra capa.
 import { B } from '../nucleo/escena.js';
+import { crearRotulo } from './rotulo.js';
 
 const lin = hex => B.Color3.FromHexString(hex).toLinearSpace();
 const PIN_MAX = 600;
@@ -17,6 +18,8 @@ export function crearVista3D(G, U){
   caja.material = mat; caja.isPickable = true; caja.metadata = { inv:true };
   const M = new Float32Array(16 * Math.max(1, n)), C = new Float32Array(4 * Math.max(1, n));
   const lleno = new Uint8Array(n);
+  // Plex: las áreas de piso (U.locs[i].zona) son pilas sueltas en el plano; alto[i] = factor de altura (contenedores)
+  const alto = new Float32Array(Math.max(1, n)).fill(1), hayZonas = U.locs.some(x => x.zona);
   caja.thinInstanceSetBuffer('matrix', M, 16, false);
   caja.thinInstanceSetBuffer('color', C, 4, false);
   caja.thinInstanceEnablePicking = true;
@@ -42,8 +45,12 @@ export function crearVista3D(G, U){
   const tmpL = new B.Matrix(), tmpW = new B.Matrix(), cero = B.Matrix.Scaling(0, 0, 0);
   const nodoDe = i => { const id = U.oidDeRi.get(U.locs[i].ri), o = id && G.OBJ.get(id); return o?.node || null; };
   // matriz de mundo de la ubicación i (full = alto completo; si no, placa de 5 cm)
+  const qZ = new B.Quaternion();
   function mundo(i, full = true, out = new B.Matrix()){
-    const x = U.locs[i], nd = x && nodoDe(i);
+    const x = U.locs[i];
+    if (x?.w) { const g = x.g; B.Quaternion.FromEulerAnglesToRef(0, -(x.w.rot || 0), 0, qZ);
+      B.Matrix.ComposeToRef(new B.Vector3(g.len, full ? g.h * alto[i] : .05, g.d), qZ, new B.Vector3(x.w.x, g.y, x.w.z), out); return out; }
+    const nd = x && nodoDe(i);
     if (!nd) { cero.copyToRef(out); return out; }
     const g = x.g;
     B.Matrix.ComposeToRef(new B.Vector3(g.len, full ? g.h : .05, g.d), B.Quaternion.Identity(), new B.Vector3(g.u, g.y, g.v), tmpL);
@@ -59,17 +66,28 @@ export function crearVista3D(G, U){
     sucioPos = false;
   }
   // colores: lista [hex por ubicación] y lleno[i]
-  function pintar(cols, llenos){
+  function pintar(cols, llenos, altos = null){
     let cambio = false;
     for (let i = 0; i < n; i++) {
       const c = lin(cols[i]); C.set([c.r, c.g, c.b, 1], 4 * i);
       if (lleno[i] !== llenos[i]) { lleno[i] = llenos[i]; cambio = true; }
+      if (altos && Math.abs(alto[i] - altos[i]) > 1e-4) { alto[i] = altos[i]; cambio = true; }
     }
     caja.thinInstanceBufferUpdated('color');
     if (cambio || sucioPos) { if (caja.isEnabled()) posiciones(); else sucioPos = true; }
   }
   // integración F3: mientras se ve el inventario se oculta la carga ilustrativa de los racks (catalogo/tipos_industria.js)
-  function setVisible(on){ caja.setEnabled(!!on && n > 0); if (on && sucioPos) posiciones();
+  // Plex: rótulo con nombre y conteo sobre cada área de piso (solo mientras se ve el inventario)
+  const rot = new Map();
+  function rotulos(lista){
+    const vivos = new Set();
+    for (const r of lista || []) { const i = r.i, x = U.locs[i]; if (!x?.w) continue; vivos.add(i);
+      let R = rot.get(i); if (!R) { R = crearRotulo(scene, { nombre:'inv_rot_' + i, w:3.2, h:1.0, px:320 }); rot.set(i, R); }
+      R.poner(r.txt, r.sub || '', r.c || '#F2C200');
+      R.mesh.position.set(x.w.x, x.g.y + (lleno[i] ? x.g.h * alto[i] : .05) + .9, x.w.z); R.mesh.setEnabled(caja.isEnabled()); }
+    for (const [i, R] of rot) if (!vivos.has(i)) { R.destruir(); rot.delete(i); }
+  }
+  function setVisible(on){ caja.setEnabled(!!on && n > 0); if (on && sucioPos) posiciones(); for (const R of rot.values()) R.mesh.setEnabled(!!on && n > 0);
     const ver = !(on && n > 0); if (G._cargaRacks !== ver) import('../catalogo/tipos_industria.js').then(M => M.verCargaRacks?.(G, ver)).catch(e => console.warn('[inventario] no pude cambiar la carga de los racks', e)); }
   let selI = -1;
   function seleccionar(i){
@@ -99,9 +117,9 @@ export function crearVista3D(G, U){
   });
 
   return {
-    caja, marco, pin, mundo, centro, pintar, setVisible, seleccionar, pines, posiciones,
+    caja, marco, pin, mundo, centro, pintar, setVisible, seleccionar, pines, posiciones, rotulos, hayZonas,
     get visible(){ return caja.isEnabled(); },
     alElegir(fn){ alElegir = fn; },
-    destruir(){ offs.forEach(f => f && f()); scene.onPointerObservable.remove(obs); caja.dispose(); marco.dispose(); pin.dispose(); mat.dispose(); pm.dispose(); },
+    destruir(){ offs.forEach(f => f && f()); scene.onPointerObservable.remove(obs); for (const R of rot.values()) R.destruir(); rot.clear(); caja.dispose(); marco.dispose(); pin.dispose(); mat.dispose(); pm.dispose(); },
   };
 }

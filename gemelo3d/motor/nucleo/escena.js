@@ -12,6 +12,9 @@ export const DIR_Q = (() => {
 export const F6_REND = !/[?&]f6=0\b/.test(DIR_Q);
 // F7 · pendientes técnicos: ?f7=0 regresa la sombra fija y las placas de línea a como estaban en la fase 6 (para comparar)
 export const F7_TEC = !/[?&]f7=0\b/.test(DIR_Q);
+// P67R · rendimiento de P6-7 (19-dic): ?p67r=0 regresa a como estaba (sombra que sigue a la cámara cuadro a cuadro, mapa de
+// sombras con todos los que proyectan, racks sin modelo de lejos, toros del catálogo con el tubo de 64 lados). Ver formato/notas_p67_rend.md
+export const P67R = !/[?&]p67r=0\b/.test(DIR_Q);
 
 // F7 (pedido 1 de armado): antes EN_ARTIFACT hacía dos cosas. Ahora son dos banderas:
 // SIN_RED_EXTERNA: no se pide nada a otros sitios (entorno .env y modelo Xbot de assets.babylonjs.com); se usa lo dibujado aquí.
@@ -112,11 +115,41 @@ export function sombrasCerca(ctx, on){
   if (ctx._sombraObs) return;
   sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 260;
   const dir = sun.direction.clone().normalize(); let R0 = 0, X0 = NaN, Z0 = NaN;
+  // P67R: con la cámara en movimiento (paneo, vuelo a una vista) el cuadro ya no se recorre cuadro a cuadro: cada redibujo del
+  // mapa de sombras cuesta en P6-7 ~+16 ms de GPU y +426 llamadas. El mapa está fijo en el mundo, así que mientras el centro no
+  // se aleje más de MOV_F × R del cuadro dibujado y el radio no crezca, lo que se ve cerca del centro tiene la misma sombra.
+  // En cuanto la cámara se queda quieta QUIETO ms (o tras un salto, o el primer cambio después de estar quieta) el cuadro
+  // queda EXACTO como antes: la imagen en reposo es idéntica. Solo cuenta en cuadros del ciclo del motor (entre beginFrame y
+  // endFrame): un scene.render() suelto (capturas, pruebas, render forzado) siempre deja el cuadro exacto.
+  const MOV_F = .25, QUIETO = 250; let Rd = 0, Xd = NaN, Zd = NaN, tD = -1e9, continuo = false, enCiclo = false;
+  if (P67R) { ctx.engine.onBeginFrameObservable.add(() => { enCiclo = true; }); ctx.engine.onEndFrameObservable.add(() => { enCiclo = false; }); }
+  // P67R: el mapa de sombras dibujaba TODOS los que proyectan sombra (721 en P6-7, toda la planta), aunque el cuadro del sol solo
+  // cubre 60–220 m alrededor del centro. Ahora se saltan los que quedan por completo fuera del volumen del sol (sus 6 planos):
+  // fuera de ese volumen no dejan nada en el mapa, así que la sombra es la misma. Solo se prueban los de matriz congelada
+  // (lotes, piezas fundidas, nave y equipos fijos): lo que se mueve (runners, montacargas, personas) siempre entra.
+  const sm = ctx.sg?.getShadowMap();
+  if (P67R && sm && !sm.getCustomRenderList) {
+    const lista = [];
+    sm.getCustomRenderList = (capa, todos, n) => {
+      if (!(sun.shadowFrustumSize > 0)) return null;                      // sin cuadro (planta chica): la lista de siempre
+      const planos = B.Frustum.GetPlanes(ctx.sg.getTransformMatrix()); lista.length = 0; let fuera = 0;
+      for (let i = 0; i < n; i++) { const m = todos[i]; if (!m) continue;
+        if (m.isWorldMatrixFrozen && m.getBoundingInfo && !m.isInFrustum(planos)) { fuera++; continue; }
+        lista.push(m); }
+      ctx.sombraFuera = fuera; return lista;
+    };
+  }
   ctx._sombraObs = scene.onBeforeRenderObservable.add(() => {
     const R = Math.min(110, Math.max(30, Math.ceil(cam.radius * .9 / 10) * 10));      // radio del cuadro, en pasos de 10 m
     const paso = 2 * R / 1024;                                                         // se mueve de a texel: menos parpadeo
     const x = Math.round(cam.target.x / paso) * paso, z = Math.round(cam.target.z / paso) * paso;
     if (R === R0 && x === X0 && z === Z0) return;
+    if (P67R && enCiclo && ctx.sombraFija) {          // en Ultra el mapa se redibuja cada cuadro de todos modos: no se difiere
+      const t = performance.now();
+      if (R !== Rd || x !== Xd || z !== Zd) { continuo = t - tD < QUIETO; Rd = R; Xd = x; Zd = z; tD = t; }
+      const lejos = !(R0 > 0) || R > R0 || Math.abs(x - X0) > MOV_F * R0 || Math.abs(z - Z0) > MOV_F * R0;
+      if (continuo && !lejos && t - tD < QUIETO) { ctx.sombraDiferida = (ctx.sombraDiferida || 0) + 1; return; }
+    }
     R0 = R; X0 = x; Z0 = z;
     sun.shadowFrustumSize = 2 * R;
     sun.position = new B.Vector3(x - dir.x * 120, -dir.y * 120, z - dir.z * 120);

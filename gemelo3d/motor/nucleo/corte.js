@@ -13,6 +13,8 @@ export function crearCorte(G){
     for (const o of G.OBJ.values()) if (o.capa === capa) { for (const m of o.meshes || []) set.add(m); o.node?.getChildMeshes?.(false).forEach(m => set.add(m)); }
     // F6: un lote fundido (cargar.js) trae sus mallas reales en lt.mesh.mallas
     for (const lt of G.lotes?.lotes?.values?.() || []) if (lt.capa === capa && lt.mesh) for (const m of lt.mesh.mallas || [lt.mesh]) set.add(m);
+    // P67R: el modelo de lejos de un lote (nivel de detalle) se dibuja en su lugar y dispara sus propios eventos: también se corta
+    for (const m of [...set]) for (const l of m?.getLODLevels?.() || []) if (l.mesh) set.add(l.mesh);
     return [...set].filter(m => m && !m.isDisposed?.());
   }
   function quitar(){

@@ -87,7 +87,11 @@ export function montarOperacion(U, raiz){
   function pintarKpis(){
     const datos = [];
     const I = invNums(G), inv = contarInv(G.inv);
-    if (I) {
+    // Revisión INV-PARRAS: con el inventario Plex se usan sus KPI (valor US$ y ocupación solo de los racks P1–P18). Sin esto se
+    // sumaban cantidades de unidades distintas (Ea, yd, kg…) como «piezas» y la ocupación contaba las áreas de piso.
+    const KP = G.invd?.plex && typeof G.invd.kpis === 'function' ? G.invd.kpis() : null;
+    if (I && KP) { datos.push([KP.inv.t, KP.inv.v, KP.inv.sub]); datos[2] = [KP.rack.t, KP.rack.v, KP.rack.sub]; }
+    else if (I) {
       const conMat = I.ok + I.cua, occ = I.N ? conMat / I.N * 100 : 0;
       datos.push(['Inventario en racks', I.pz ? fmtI(I.pz) : '—', I.pz ? `${fmtI(conMat)} ubicaciones con material` : 'Carga tu CSV en vista ingeniería']);
       datos[2] = ['Ocupación de racks', !I.vacio ? occ.toFixed(1) + '%' : '—', !I.vacio ? `${fmtI(I.blq)} bloqueadas · ${fmtI(I.cua)} en cuarentena` : 'Sin inventario cargado'];
@@ -165,10 +169,12 @@ export function montarOperacion(U, raiz){
     const loc = Array.isArray(I.locs) ? I.locs.find(l => (l.code || l.c || l.id) === code) : I.locs?.get?.(code);
     const ST = { ok:'Ocupada', vac:'Vacía', blq:'Bloqueada', cua:'Cuarentena' };
     const est = !rec ? 'vac' : rec.e === 'blq' ? 'blq' : rec.e === 'cua' ? 'cua' : (rec.it?.length ? 'ok' : 'vac');
-    const filas = [['Ubicación', `${code}${loc?.desc ? ' · ' + loc.desc : ''}`, true], ['Estado', ST[est], true]];
-    for (const x of rec?.it || []) filas.push([x.s || 'Sin número', [x.n, x.q !== '' && x.q != null ? fmtI(+x.q) + ' pz' : '', x.l ? 'lote ' + x.l : '', x.c].filter(Boolean).join(' · ') || '—', true]);
+    let filas = [['Ubicación', `${code}${loc?.desc ? ' · ' + loc.desc : ''}`, true], ['Estado', ST[est], true]];
+    // piloto Plex (Parras): unidad, valor, contenedores y estado de Plex; máx. 12 partes
+    if (I.plex && I.filasUbic) filas = (I.filasUbic(code) || filas).map(([a, b]) => [a, b, true]);
+    else for (const x of rec?.it || []) filas.push([x.s || 'Sin número', [x.n, x.q !== '' && x.q != null ? fmtI(+x.q) + ' pz' : '', x.l ? 'lote ' + x.l : '', x.c].filter(Boolean).join(' · ') || '—', true]);
     return [
-      cabeza('UBIC', 'Ubicación ' + code, G.planta?.nombre || '', false, () => U.selUbicacion(null)),
+      cabeza('UBIC', (loc?.zona ? 'Área ' : 'Ubicación ') + code, G.planta?.nombre || '', false, () => U.selUbicacion(null)),
       dl(filas),
       !ro(G) && I.abrirEdicion ? h('div', { class:'rd-acciones' }, h('button', { class:'rd-btn', type:'button', on:{ click:() => { U.setVista('ingenieria'); U.ing?.abrir('inventario'); I.abrirEdicion(code); } } }, 'Editar en vista ingeniería')) : null,
     ];
