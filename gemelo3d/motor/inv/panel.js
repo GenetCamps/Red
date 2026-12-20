@@ -7,6 +7,8 @@ import { esc } from '../ui/util.js';
 const fmtI = n => Math.round(n).toLocaleString('es-MX');
 const CSS = `
 .rdi{display:flex;flex-direction:column;gap:8px;font-size:12.5px}
+.rdi-clave{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--line,#29313B);border-radius:8px}
+.rdi-clave form{display:flex;gap:6px}.rdi-clave input{flex:1;min-width:0}.rdi-clave .rdi-err{color:#ff7a6b}
 .rdi h4{margin:8px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .rdi-kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .rdi-kpi div{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
@@ -30,11 +32,12 @@ export function montarPanel(G, el){
   const ro = I.ro, PX = !!I.plex, ST = I.ST || INV_ST;
   const colores = PX ? [['estado', 'Estado'], ['valor', 'Valor'], ['cobertura', 'Cobertura'], ['colgado', 'Colgado']] : [['estado', 'Estado'], ['cliente', 'Cliente']];
   el.innerHTML = `<div class="rdi">
-    ${PX ? '<p class="rdi-aviso" data-k="aviso" role="note"></p>' : ''}
+    ${PX ? '<p class="rdi-aviso" data-k="aviso" role="note"></p><div class="rdi-clave" data-k="clave"></div>' : ''}
     <label class="rd-inv-ver"><input type="checkbox" data-k="ver"><span class="rd-sw" aria-hidden="true"></span> Ver inventario real en los racks</label>
     <div class="rdi-fila"><span>Colorear por</span><div class="rd-seg" data-k="color">${colores.map(([v, t]) => `<button class="rd-btn" data-v="${v}">${t}</button>`).join('')}</div></div>
     <div class="rdi-leg" data-k="leg"></div>
     <div class="rdi-kpi" data-k="kpi"></div>
+    ${PX ? '<button class="rd-btn rd-btn--pri" type="button" data-k="tablero">Abrir tablero para dirección</button>' : ''}
     <input class="rd-input" type="search" data-k="q" placeholder="${PX ? 'Número de parte, descripción o ubicación (RACK P3-6A)' : 'Número de parte, lote, cliente o ubicación'}" aria-label="Buscar en inventario" autocomplete="off">
     <p class="rd-nota" data-k="sum"></p>
     <div class="rdi-res" data-k="res"></div>
@@ -80,15 +83,36 @@ export function montarPanel(G, el){
     const g = I.guardado; $('st').dataset.st = g.st; $('st').textContent = g.msg;
     if (PX) { const om = I.objMeta, n = I.objetivos.size, C = I.compartidoPlex, comp = !!C?.compartido, puede = !!C?.puede;
       // 19-dic: el inventario Plex viaja cifrado con la llave del equipo (sobre.js); sin llave se queda en este navegador
-      $('aviso').innerHTML = comp ? '<b>Inventario cifrado y compartido.</b> Viaja en la base de la Red cifrado con la llave del equipo: solo lo abren los usuarios que entran con su contraseña y tienen la llave (niveles 1 a 3). En el archivo público de GitHub no se puede leer. «Vaciar inventario» lo quita para todos.'
-        : C?.aviso ? `<b>${esc(C.aviso)}.</b> Lo que veas aquí es solo lo cargado en este navegador.`
-        : puede ? '<b>Se compartirá cifrado.</b> Al subir el export de Plex se guarda en la base de la Red cifrado con la llave del equipo: lo ven los editores de la Red, nadie más.'
-        : '<b>Solo en este navegador.</b> Para compartirlo cifrado con el equipo, entra a la Red con tu contraseña (usuario con llave del equipo) y súbelo desde ahí. Para quitarlo usa «Vaciar inventario».';
+      $('aviso').innerHTML = comp ? '<b>Inventario cifrado y compartido.</b> Viaja en la base de la Red cifrado con la clave del inventario: solo lo abre quien tenga esa clave. En el archivo público de GitHub no se puede leer. «Vaciar inventario» lo quita para todos.'
+        : C?.aviso ? `<b>${esc(C.aviso)}.</b>${I.inv.size ? ' Lo que ves aquí es solo lo cargado en este navegador.' : ''}`
+        : puede ? '<b>Se compartirá cifrado.</b> Al subir el export de Plex se guarda en la base de la Red cifrado con la clave del inventario: lo ve quien tenga la clave, nadie más.'
+        : C?.llave ? '<b>Solo en este navegador.</b> Para compartirlo cifrado, ábrelo desde la Red (no desde el gemelo solo) con un usuario que edite. Para quitarlo usa «Vaciar inventario».'
+        : '<b>Solo en este navegador.</b> Para compartirlo cifrado, escribe abajo la clave del inventario. Para quitarlo usa «Vaciar inventario».';
+      pintarClave(C);
       const dondeObj = comp || puede ? 'Se comparte cifrada con el inventario.' : 'Solo en este navegador.';
       $('objsrc').innerHTML = n ? `Tabla <b>${esc(om?.file || 'objetivos')}</b> · ${fmtI(n)} partes con su objetivo · las demás usan ${I.cob.objetivo} semanas. ${dondeObj}`
         : `Sin tabla: cada parte usa la columna «Semanas objetivo» del archivo o ${I.cob.objetivo} semanas por omisión. Sube un CSV «Parte,Semanas objetivo» (${dondeObj.toLowerCase().replace(/\.$/, '')}).`; }
     resultados();
   }
+  // clave del inventario (20-dic): se escribe una vez por navegador; nunca se muestra ni se guarda la frase, solo la llave derivada
+  let claveSt = '';
+  function pintarClave(C){
+    const box = $('clave'); if (!box || !C) return;
+    const st = C.llave ? 'si' : 'no'; if (st === claveSt) return; claveSt = st;
+    box.innerHTML = C.llave
+      ? `<div class="rdi-fila"><span class="rd-nota">🔑 Clave del inventario guardada en este navegador.</span><button class="rd-btn rd-btn--chico" type="button" data-c="olvidar">Olvidar clave</button></div>`
+      : `<b>Clave del inventario</b><span class="rd-nota">${ro ? 'Escríbela una vez para ver el inventario compartido.' : 'La primera vez la eliges tú: una frase de al menos ' + C.MIN_FRASE + ' caracteres (mejor 4 o más palabras). Compártela solo con quien deba ver el inventario. Si ya existe, escribe la misma.'}</span>
+        <form data-c="form" autocomplete="off"><input class="rd-input" type="password" data-c="frase" placeholder="Clave del inventario" aria-label="Clave del inventario" autocomplete="off"><button class="rd-btn rd-btn--pri" type="submit">Guardar clave</button></form>
+        <span class="rd-nota rdi-err" data-c="err" role="alert"></span>`;
+  }
+  $('clave')?.addEventListener('submit', async e => { e.preventDefault(); const C = I.compartidoPlex, inp = e.target.querySelector('[data-c="frase"]'), err = $('clave').querySelector('[data-c="err"]'), b = e.target.querySelector('button');
+    if (!C || !inp) return; b.disabled = true; err.textContent = 'Revisando…';
+    try { const r = await C.clave(inp.value); inp.value = '';
+      if (!r.ok) { claveSt = ''; pintar(); const e2 = $('clave').querySelector('[data-c="err"]'); if (e2) e2.textContent = r.msg; }
+      else { claveSt = ''; pintar(); } }
+    catch (x) { err.textContent = x?.message || 'No se pudo guardar la clave'; }
+    finally { b.disabled = false; } });
+  $('clave')?.addEventListener('click', e => { const b = e.target.closest('[data-c="olvidar"]'); if (!b) return; I.compartidoPlex?.olvidar(); claveSt = ''; pintar(); });
   function resultados(){
     const q = $('q').value.trim(), hits = I.hits, box = $('res');
     if (!q) { box.innerHTML = ''; $('sum').textContent = ''; return; }
@@ -163,6 +187,7 @@ export function montarPanel(G, el){
     box.onclick = ev => { const b = ev.target.closest('button[data-o]'); if (!b) return; if (b.dataset.o === 'ok') I.aplicarObjetivos(p); box.hidden = true; box.innerHTML = ''; e.target.value = ''; pintar(); }; });
   $('objtpl')?.addEventListener('click', e => descargar(I.nombrePlantillaObjetivos(), I.plantillaObjetivos(), e.currentTarget));
   $('objclr')?.addEventListener('click', () => { I.quitarObjetivos(); pintar(); });
+  $('tablero')?.addEventListener('click', () => I.tablero());
   $('exp')?.addEventListener('click', e => descargar(I.nombreExport(), I.exportar(), e.currentTarget));
   $('clr')?.addEventListener('click', () => { const b = $('clr');
     if (!b.dataset.c) { b.dataset.c = '1'; b.textContent = '¿Vaciar todo? Clic de nuevo'; setTimeout(() => { b.dataset.c = ''; b.textContent = 'Vaciar inventario'; }, 3000); return; }

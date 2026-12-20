@@ -117,6 +117,10 @@ export function montarOperacion(U, raiz){
     }
     const f = JSON.stringify(datos); if (f === firmaK) return; firmaK = f;
     poner(kpis, ...datos.map(d => kpi(...d)));
+    // 20-dic: la tarjeta del inventario Plex abre el tablero para dirección
+    if (KP && kpis.firstChild) { const c = kpis.firstChild; c.classList.add('rd-kpi--btn'); c.setAttribute('role', 'button'); c.tabIndex = 0; c.title = 'Abrir el tablero de inventario para dirección';
+      c.appendChild(h('div', { class:'rd-kpi-ir' }, 'Tablero para dirección ›'));
+      const ir = () => G.invd?.tablero?.(); c.addEventListener('click', ir); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } }); }
     kpiNota.textContent = I && !I.vacio ? 'Inventario de la última carga · flota simulada' : 'Simulación en vivo · no son datos reales de la planta';
   }
 
