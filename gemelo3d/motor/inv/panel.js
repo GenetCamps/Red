@@ -30,7 +30,7 @@ export function montarPanel(G, el){
   const ro = I.ro, PX = !!I.plex, ST = I.ST || INV_ST;
   const colores = PX ? [['estado', 'Estado'], ['valor', 'Valor'], ['cobertura', 'Cobertura'], ['colgado', 'Colgado']] : [['estado', 'Estado'], ['cliente', 'Cliente']];
   el.innerHTML = `<div class="rdi">
-    ${PX ? '<p class="rdi-aviso" data-k="aviso" role="note"><b>Inventario de prueba: solo en este navegador.</b> Lo que cargues aquí no se guarda en la base compartida de la Red ni lo ven otras personas. Para quitarlo usa «Vaciar inventario».</p>' : ''}
+    ${PX ? '<p class="rdi-aviso" data-k="aviso" role="note"></p>' : ''}
     <label class="rd-inv-ver"><input type="checkbox" data-k="ver"><span class="rd-sw" aria-hidden="true"></span> Ver inventario real en los racks</label>
     <div class="rdi-fila"><span>Colorear por</span><div class="rd-seg" data-k="color">${colores.map(([v, t]) => `<button class="rd-btn" data-v="${v}">${t}</button>`).join('')}</div></div>
     <div class="rdi-leg" data-k="leg"></div>
@@ -78,9 +78,15 @@ export function montarPanel(G, el){
       : PX ? `Última carga: <b>${m?.file ? esc(m.file) : 'captura manual'}</b>${m?.t ? ' · ' + new Date(m.t).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' }) : ''} · ${fmtI(s.contenedores)} contenedores · ${I.fmtUS(s.valor)}${m?.otras ? ` · ${fmtI(m.otras)} en «Otras» (sin lugar en el plano)` : ''}.`
       : `Última carga: <b>${m?.file ? esc(m.file) : 'captura manual'}</b>${m?.t ? ' · ' + new Date(m.t).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' }) : ''} · ${fmtI(s.pz)} piezas en sistema.`;
     const g = I.guardado; $('st').dataset.st = g.st; $('st').textContent = g.msg;
-    if (PX) { const om = I.objMeta, n = I.objetivos.size;
-      $('objsrc').innerHTML = n ? `Tabla <b>${esc(om?.file || 'objetivos')}</b> · ${fmtI(n)} partes con su objetivo · las demás usan ${I.cob.objetivo} semanas. Solo en este navegador.`
-        : `Sin tabla: cada parte usa la columna «Semanas objetivo» del archivo o ${I.cob.objetivo} semanas por omisión. Sube un CSV «Parte,Semanas objetivo» (se guarda solo en este navegador).`; }
+    if (PX) { const om = I.objMeta, n = I.objetivos.size, C = I.compartidoPlex, comp = !!C?.compartido, puede = !!C?.puede;
+      // 19-dic: el inventario Plex viaja cifrado con la llave del equipo (sobre.js); sin llave se queda en este navegador
+      $('aviso').innerHTML = comp ? '<b>Inventario cifrado y compartido.</b> Viaja en la base de la Red cifrado con la llave del equipo: solo lo abren los usuarios que entran con su contraseña y tienen la llave (niveles 1 a 3). En el archivo público de GitHub no se puede leer. «Vaciar inventario» lo quita para todos.'
+        : C?.aviso ? `<b>${esc(C.aviso)}.</b> Lo que veas aquí es solo lo cargado en este navegador.`
+        : puede ? '<b>Se compartirá cifrado.</b> Al subir el export de Plex se guarda en la base de la Red cifrado con la llave del equipo: lo ven los editores de la Red, nadie más.'
+        : '<b>Solo en este navegador.</b> Para compartirlo cifrado con el equipo, entra a la Red con tu contraseña (usuario con llave del equipo) y súbelo desde ahí. Para quitarlo usa «Vaciar inventario».';
+      const dondeObj = comp || puede ? 'Se comparte cifrada con el inventario.' : 'Solo en este navegador.';
+      $('objsrc').innerHTML = n ? `Tabla <b>${esc(om?.file || 'objetivos')}</b> · ${fmtI(n)} partes con su objetivo · las demás usan ${I.cob.objetivo} semanas. ${dondeObj}`
+        : `Sin tabla: cada parte usa la columna «Semanas objetivo» del archivo o ${I.cob.objetivo} semanas por omisión. Sube un CSV «Parte,Semanas objetivo» (${dondeObj.toLowerCase().replace(/\.$/, '')}).`; }
     resultados();
   }
   function resultados(){

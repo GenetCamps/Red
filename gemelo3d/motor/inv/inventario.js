@@ -9,6 +9,7 @@ import { leerXLSX } from './xlsx.js';
 import { crearVista3D } from './vista3d.js';
 import { montarPanel } from './panel.js';
 import { esc } from '../ui/util.js';
+import { sellar, abrir, llaveEquipo, hayCripto } from './sobre.js';
 
 const fmtI = n => Math.round(n).toLocaleString('es-MX');
 const fmtUS = v => { v = +v || 0; const a = Math.abs(v); return 'US$' + (a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(0) + 'k' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(0)); };
@@ -23,7 +24,8 @@ export function crearInv(G){
   const P = G.planta || {}, ID = P.id || 'p4';
   const U = ubicacionesDePlanta(P);
   const N = U.n;
-  // Piloto Plex (Parras): inventario de prueba SOLO en este navegador (nunca en la base compartida, que es pública)
+  // Piloto Plex (Parras): el inventario real nunca va en claro a la base compartida (es pública). Desde el 19-dic viaja CIFRADO con la
+  // llave del equipo (sobre.js) en inv/plex e inv/plexobj; sin llave se queda solo en este navegador, como antes.
   const plex = !!U.plex, ST = plex ? INV_ST_PLEX : INV_ST, CB = U.cob || { objetivo:8, margen:.5 };
   if (U.fuente === 'respaldo') console.info(`[inv] ${ID}: los racks no traen p.ri; uso la tabla de respaldo (${U.oidDeRi.size} racks, ${N} ubicaciones)`);
   const V = crearVista3D(G, U);
@@ -241,7 +243,7 @@ export function crearInv(G){
   function kpis(){
     const s = stats();
     if (plex) return {
-      inv:{ t:'Inventario Plex (prueba)', v:S.inv.size ? fmtUS(s.valor) : '—', sub:S.inv.size ? `${fmtI(s.contenedores)} contenedores · colgado ${fmtUS(s.colgado.valor)} · solo en este navegador` : 'Carga el export de Plex en vista ingeniería' },
+      inv:{ t:'Inventario Plex (prueba)', v:S.inv.size ? fmtUS(s.valor) : '—', sub:S.inv.size ? `${fmtI(s.contenedores)} contenedores · colgado ${fmtUS(s.colgado.valor)} · ${PXS.compartido ? 'cifrado y compartido' : 'solo en este navegador'}` : (PXS.aviso || 'Carga el export de Plex en vista ingeniería') },
       colgado:{ t:'Colgado (Hold · Lost · Staging)', v:S.inv.size ? fmtUS(s.colgado.valor) : '—', sub:S.inv.size ? `${fmtI(s.colgado.cont)} contenedores · Hold ${fmtI(s.colgado.hold.cont)} · Lost ${fmtI(s.colgado.lost.cont)} · Staging ${fmtI(s.colgado.stg.cont)}` : 'Sin inventario cargado' },
       exceso:{ t:'Exceso sobre objetivo (estimado)', v:S.inv.size && s.conCobertura ? fmtUS(s.valorExceso) : '—', sub:S.inv.size && s.conCobertura ? `sin demanda ${fmtUS(s.valorSinDemanda)} · objetivo ${S.obj.size ? 'por parte' : CB.objetivo + ' sem (omisión)'}` : 'Sin dato de cobertura' },
       rack:{ t:'Ocupación de racks P1–P18', v:S.inv.size ? s.ocupacion.toFixed(1) + '%' : '—', sub:S.inv.size ? `${fmtI(s.blq)} retenidas · ${fmtI(s.cua)} en cuarentena` : 'Sin inventario cargado' },
@@ -267,8 +269,8 @@ export function crearInv(G){
   function guardarObjetivos(){ try { if (S.obj.size) localStorage.setItem(LS_OBJ, JSON.stringify({ m:Object.fromEntries(S.obj), meta:S.objMeta })); else localStorage.removeItem(LS_OBJ); return true; } catch (_) { return false; } }
   const previaObjetivos = (texto, archivo) => { const p = leerObjetivos(texto); if (!p.error) p.file = archivo || 'objetivos.csv'; return p; };
   function aplicarObjetivos(p){ if (!plex || ro() || !p || p.error) return false; S.obj = new Map(p.mapa); S.objMeta = { t:Date.now(), file:p.file, filas:p.filas };
-    guardarObjetivos(); refrescar(); return true; }
-  function quitarObjetivos(){ if (!plex || ro()) return false; S.obj = new Map(); S.objMeta = null; guardarObjetivos(); refrescar(); return true; }
+    guardarObjetivos(); PXS.subir('obj'); refrescar(); return true; }
+  function quitarObjetivos(){ if (!plex || ro()) return false; S.obj = new Map(); S.objMeta = { t:Date.now(), file:'', filas:0 }; guardarObjetivos(); PXS.subir('obj'); refrescar(); return true; }
   // plantilla de la tabla: las partes del inventario cargado con el objetivo que usan hoy (para que materiales la llene)
   function plantillaObjetivos(){ const m = new Map(); S.inv.forEach(r => (r.it || []).forEach(y => { if (y.s && !m.has(y.s)) m.set(y.s, objDe(y)); }));
     return '\ufeff' + [OBJ_CSVH, ...[...m].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'es')).map(([s, o]) => csvCell(s) + ',' + (o.f === 'omision' ? '' : o.sem))].join('\r\n'); }
@@ -281,6 +283,7 @@ export function crearInv(G){
     if (!S.col) {
       try { localStorage.setItem(LS, JSON.stringify({ inv:Object.fromEntries(S.inv), meta:S.meta })); setGuardado('saved', MSG_LOCAL || 'Guardado en este navegador'); }
       catch (e) { setGuardado('error', 'No se pudo guardar en este navegador'); }
+      if (plex) PXS.subir('inv');
       return S.cola;
     }
     const chunks = [...new Set(codes.map(U.chunkDe))];
@@ -308,6 +311,7 @@ export function crearInv(G){
   }
   function iniciar(){
     const D = baseCompartida();
+    if (plex) { PXS.iniciar(); return; }
     if (!D) {
       if (!plex && window.parent !== window && ++intentos < 8) { setTimeout(iniciar, 2500); }
       try { const st = JSON.parse(localStorage.getItem(LS) || 'null'); if (st) { S.inv = new Map(Object.entries(st.inv || {})); S.meta = st.meta || null; } } catch (_) {}
@@ -323,9 +327,94 @@ export function crearInv(G){
     }, e => setGuardado('error', 'Guardado compartido no disponible (' + (e?.code || 'error') + ')'));
   }
   // si la base llega después (puente con el hub), se cambia a ella una vez
-  const cambiar = () => { if (!S.col && baseCompartida()) iniciar(); };
+  const cambiar = () => { if (plex) { PXS.conectar(); return; } if (!S.col && baseCompartida()) iniciar(); };
   const offDatos = G.bus.on('esc:cargado', cambiar);
   G.datos?.listo?.then?.(cambiar);
+
+  // ---------- Plex cifrado y compartido (19-dic) ----------
+  // inv/plex = sobre({ inv, meta }) e inv/plexobj = sobre({ m, meta }) en la base de la planta (el hub les antepone pl/<planta>/ y los
+  // sube a datos/compartido.json). Gana el más reciente (meta.t). Fuera del hub (gemelo solo) se lee el compartido publicado, sin escribir.
+  const PXS = (() => {
+    const X = { doc:{}, unsub:[], tSobre:{ inv:0, obj:0 }, escrito:{ inv:0, obj:0 }, timer:{}, estado:'local', aviso:'', conectado:false, leido:false };
+    const AAD = k => `inv:${ID}:${k === 'inv' ? 'plex' : 'plexobj'}`;
+    const DOC = { inv:'plex', obj:'plexobj' };
+    const base = () => { const D = G.datos; if (!D || typeof D.collection !== 'function') return null; return (D.local === true || D.modo === 'local') ? null : D; };
+    const fecha = t => { try { return new Date(t).toLocaleString('es-MX', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); } catch (_) { return ''; } };
+    const estado = (st, msg, cual) => { X.estado = cual || X.estado; setGuardado(st, msg); };
+    const puedeCompartir = () => !ro() && !!base() && !!llaveEquipo() && hayCripto();
+    const tLocal = k => k === 'inv' ? (S.meta?.t || 0) : (S.objMeta?.t || 0);
+    const cacheLocal = k => { try { if (k === 'inv') localStorage.setItem(LS, JSON.stringify({ inv:Object.fromEntries(S.inv), meta:S.meta })); else guardarObjetivos(); } catch (_) {} };
+    const sinLlaveMsg = () => ro() ? 'Hay inventario cifrado: tu nivel no tiene la llave del equipo para abrirlo' : 'Hay inventario cifrado: entra a la Red con tu contraseña para abrirlo';
+    async function aplicarSobre(k, sobre){
+      if (!sobre || !sobre.ct) return;
+      X.tSobre[k] = Math.max(X.tSobre[k], sobre.t || 0);
+      if (sobre.t && sobre.t === X.escrito[k]) return;                     // eco de lo que este navegador acaba de subir
+      let o;
+      try { o = await abrir(sobre, AAD(k)); }
+      catch (e) {
+        if (k === 'inv') { X.aviso = e.code === 'sin-llave' ? sinLlaveMsg() : e.code === 'otra-llave' ? 'El inventario compartido se cifró con otra llave del equipo' : 'No se pudo abrir el inventario compartido';
+          estado(S.inv.size ? 'local' : 'error', X.aviso + (S.inv.size ? ' · se muestra el de este navegador' : ''), 'cifrado'); emitir('inv:datos', { stats:stats() }); }
+        return;
+      }
+      if (k === 'inv') {
+        const tRem = o.meta?.t || sobre.t || 0;
+        if (tLocal('inv') > tRem && S.inv.size) { if (puedeCompartir()) subir('inv'); return; }   // lo de aquí es más nuevo
+        S.inv = new Map(Object.entries(o.inv || {})); S.meta = o.meta || null; cacheLocal('inv'); X.aviso = '';
+        autoVista(); refrescar();
+        estado('saved', S.inv.size ? `Cifrado y compartido · ${fecha(tRem)}` : 'Cifrado y compartido · sin inventario', 'compartido');
+      } else {
+        const tRem = o.meta?.t || sobre.t || 0;
+        if (tLocal('obj') > tRem) { if (puedeCompartir()) subir('obj'); return; }
+        S.obj = new Map(Object.entries(o.m || {}).map(([a, b]) => [a, +b])); S.objMeta = o.meta || null; cacheLocal('obj'); refrescar();
+      }
+    }
+    function subir(k){
+      if (!plex) return;
+      if (!puedeCompartir()) {
+        if (k === 'inv') estado('local', ro() ? 'Solo lectura' : !base() ? (G.datos?.modo === 'local' && window.parent === window ? 'Guardado solo en este navegador · para compartirlo, cárgalo desde la Red' : 'Guardado solo en este navegador · sin base compartida')
+          : !hayCripto() ? 'Guardado solo en este navegador · el navegador no permite cifrar' : 'Guardado solo en este navegador · entra a la Red con tu contraseña para compartirlo cifrado', 'local');
+        return;
+      }
+      clearTimeout(X.timer[k]);
+      if (k === 'inv') estado('saving', 'Cifrando…');
+      X.timer[k] = setTimeout(async () => {
+        try {
+          const D = base(); if (!D) return;
+          const datos = k === 'inv' ? { inv:Object.fromEntries(S.inv), meta:S.meta } : { m:Object.fromEntries(S.obj), meta:S.objMeta };
+          const sobre = await sellar(datos, AAD(k), undefined, k === 'inv' ? S.inv.size : S.obj.size);
+          X.escrito[k] = sobre.t; X.tSobre[k] = sobre.t;
+          await D.collection('inv').doc(DOC[k]).set(sobre);
+          if (k === 'inv') estado('saved', 'Cifrado y compartido · lo ven los editores de la Red', 'compartido');
+        } catch (e) { if (k === 'inv') estado('error', e?.code === 'quota_exceeded' ? 'Sin espacio en la base compartida' : e?.code === 'permission-denied' ? 'Solo lectura: tu nivel no guarda cambios' : 'No se compartió (' + (e?.code || e?.message || 'error') + ') · quedó en este navegador'); }
+      }, 700);
+    }
+    function conectar(){
+      if (X.conectado) return; const D = base(); if (!D) return;
+      X.conectado = true;
+      for (const k of ['inv', 'obj']) {
+        const r = D.collection('inv').doc(DOC[k]);
+        X.unsub.push(r.onSnapshot(sn => { if (sn && sn.exists !== false) { const v = sn.data?.(); if (v) aplicarSobre(k, v); else if (k === 'inv' && !S.inv.size) estado('local', 'Sin inventario compartido · carga el export de Plex', 'local'); } else if (k === 'inv' && !S.inv.size) estado('local', 'Sin inventario compartido · carga el export de Plex', 'local'); },
+          e => { if (k === 'inv') estado('error', 'Base compartida no disponible (' + (e?.code || 'error') + ')'); }));
+      }
+    }
+    // gemelo solo (fuera del hub): se lee lo publicado en datos/compartido.json, solo para ver
+    async function leerPublicado(){
+      if (X.leido || base() || window.parent !== window) return; X.leido = true;
+      try { const r = await fetch('../datos/compartido.json?t=' + Date.now(), { cache:'no-store' }); if (!r.ok) return;
+        const j = await r.json(), docs = j?.docs || {};
+        for (const k of ['inv', 'obj']) { const v = docs[`pl/${ID}/inv/${DOC[k]}`]; if (v) await aplicarSobre(k, v); }
+        if (X.estado === 'compartido') setGuardado('saved', S.guardado.msg + ' · solo ver (fuera de la Red)');
+      } catch (_) {}
+    }
+    function iniciar(){
+      try { const st = JSON.parse(localStorage.getItem(LS) || 'null'); if (st) { S.inv = new Map(Object.entries(st.inv || {})); S.meta = st.meta || null; } } catch (_) {}
+      estado('local', S.inv.size ? 'Guardado en este navegador' : 'Se guarda en este navegador', 'local'); autoVista(); refrescar();
+      conectar();
+      if (!base()) setTimeout(() => { if (!base()) leerPublicado(); }, window.parent !== window ? 6000 : 0);
+    }
+    return { iniciar, conectar, subir, get estado(){ return X.estado; }, get aviso(){ return X.aviso; }, get compartido(){ return X.estado === 'compartido'; },
+      get puede(){ return puedeCompartir(); }, get llave(){ return !!llaveEquipo(); }, destruir(){ X.unsub.forEach(f => { try { f?.(); } catch (_) {} }); Object.values(X.timer).forEach(clearTimeout); } };
+  })();
 
   let panel = null;
   V.alElegir(i => seleccionar(i));
@@ -334,7 +423,7 @@ export function crearInv(G){
   const API = {
     U, get locs(){ return U.locs; }, get inv(){ return S.inv; }, get meta(){ return S.meta; }, get guardado(){ return S.guardado; },
     get color(){ return S.color; }, get visible(){ return V.visible; }, get hits(){ return S.hits; }, get sel(){ return S.sel >= 0 ? code(S.sel) : null; },
-    get ro(){ return ro(); }, n:N, fmt:U.fmt, fuente:U.fuente, plex, ST, COB, COLG, VALOR_PAL, cob:CB, get binsValor(){ return S.binsValor; }, soloNavegador:plex,
+    get ro(){ return ro(); }, n:N, fmt:U.fmt, fuente:U.fuente, plex, ST, COB, COLG, VALOR_PAL, cob:CB, get binsValor(){ return S.binsValor; }, get soloNavegador(){ return plex && !PXS.compartido; }, get compartidoPlex(){ return plex ? PXS : null; },
     filasUbic, cobDe, objDe, excesoDe, colgadoDe, previaXLSX, fmtUS,
     get objetivos(){ return S.obj; }, get objMeta(){ return S.objMeta; }, previaObjetivos, aplicarObjetivos, quitarObjetivos, plantillaObjetivos,
     nombrePlantillaObjetivos:() => `Semanas_objetivo_${ID.toUpperCase()}.csv`,
@@ -345,7 +434,7 @@ export function crearInv(G){
     setVisible, setColor, refrescar, persistir, vista:V,
     // panel de Ingeniería: lo coloca el agente 4; abrirEdicion(code) abre la captura manual en el último panel montado
     montar(el){ panel?.cerrar?.(); panel = montarPanel(G, el); return panel; }, abrirEdicion(c){ panel?.editar(typeof c === 'number' ? code(c) : c); },
-    destruir(){ unsub?.(); offDatos?.(); V.destruir(); },
+    destruir(){ unsub?.(); offDatos?.(); PXS.destruir(); V.destruir(); },
   };
   G.invd = API;
   // reportes (agente 5): se cargan aquí mientras gemelo.js no los importe por su cuenta
