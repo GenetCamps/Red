@@ -227,7 +227,7 @@ export function setCalidad(ctx, q){
   sg.getShadowMap().refreshRate = q === 'ultra' ? 1 : ctx.sombraFija ? 0 : 2;
   refrescarSombra(ctx);
   ctx.calidad = q;
-  if (!fx) return;                                  // sin efectos todavía: solo motor y sombras
+  if (!fx) { ctx.nitidez?.aplicar(q); return; }   // sin efectos todavía: solo motor y sombras (N-1: en Baja táctil manda nitidez.js)
   const pm = scene.postProcessRenderPipelineManager;
   if (fx.ssao) {
     // planta grande: la oclusión ambiental (otra pasada de toda la escena) solo en Ultra
@@ -241,6 +241,7 @@ export function setCalidad(ctx, q){
   fx.pipe.samples = q === 'ultra' ? 4 : 1;
   fx.pipe.sharpenEnabled = q === 'ultra'; if (q === 'ultra') { fx.pipe.sharpen.edgeAmount = .12; }   // O-4: era .22; el realce subía los bordes blancos al tope
   fx.glow.isEnabled = q !== 'baja';
+  ctx.nitidez?.aplicar(q);                          // N-1 (19-dic): en Baja con pantalla táctil, resolución y antialias de nitidez.js
   recongelar(ctx);                                  // F6: sombras y oclusión cambian los defines de los materiales congelados
 }
 

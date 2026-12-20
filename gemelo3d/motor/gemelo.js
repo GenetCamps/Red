@@ -156,6 +156,7 @@ async function main(){
     G.bus.on('esc:cargado', huecosEsc);
     G.bus.on('esc:cambio', huecosEsc);
 
+    try { (await import('./nucleo/nitidez.js')).instalarNitidez(ctx); } catch (e) { console.warn('[nitidez]', e); }   // N-1: nitidez en el celular
     setCalidad(ctx, ctx.calidadInicial || 'media');   // F6: Baja en el celular (escena.js)
     G.bus.on('calidad', ({ q }) => setCalidad(ctx, q));
     G.bus.on('sim', ({ vel }) => { G.sim.vel = vel; ctx.scene.animationTimeScale = vel; });
