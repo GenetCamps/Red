@@ -110,6 +110,7 @@ export function crearYam(G) {
     activo = !!v; const cuerpo = rep?.querySelector('.rp-cuerpo'); if (!cuerpo) return;
     for (const n of cuerpo.children) if (n !== root) n.style.display = activo ? 'none' : '';
     root.hidden = !activo;
+    { const z = rep?.querySelector('[data-k=yam]'); if (z && activo) z.hidden = true; }   // 21-dic: «Elegir qué ver» y la unidad son del yamazumi de runners
     if (activo) { state.key = ''; redraw(); } else { rep.querySelector('.rp-seg button.on') || rep.querySelector('[data-v]')?.classList.add('on'); }
     marcar();
   }

@@ -199,6 +199,7 @@ export function ubicacionDe(G, o){
 
 export function accionesDe(G, obj){
   if (!obj) return [];
+  if (Array.isArray(obj.acciones)) return obj.acciones;   // 21-dic: objetos que traen sus propios botones (recorridos de piso)
   const aviso = m => G.toast?.(m);
   const inv = G.inv;
   if (obj.tipo === 'tarima') {

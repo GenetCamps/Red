@@ -187,7 +187,7 @@ export function montarOperacion(U, raiz){
     const esVeh = G.flota?.has(o.id);
     let acc = [];
     try { acc = U.deps.accionesDe ? (U.deps.accionesDe(G, o) || []) : []; } catch (e) { console.warn('[ui] accionesDe', e); }
-    if (ro(G)) acc = acc.filter(a => /seguir/i.test(a.id));
+    if (ro(G)) acc = acc.filter(a => /seguir/i.test(a.id) || a.lectura);   // lectura: no cambia nada (p. ej. recorrer un recorrido)
     const pill = esVeh ? pillVeh(o) : null;
     const sigue = G.seguir === o;
     const capa = U.nombreCapa(o.capa);

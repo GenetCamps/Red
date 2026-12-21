@@ -396,6 +396,10 @@ export function montarIngenieria(U, raiz){
     bInfo.setAttribute('aria-pressed', String(!m && !rr)); bInfo.classList.toggle('rd-btn--on', !m && !rr);
   }
   const reporte = h('button', { class:'rd-btn rd-hd-largo', type:'button', 'data-en':'ingenieria', on:{ click:() => abrirReporte() } }, 'Reporte 2D');
+  // 20-dic · «Simular mejoras» (motor/sim/simulador.js): propuestas de flujo, comparar A contra B y «¿qué pasa si…?»; visible en Operación e Ingeniería
+  G.simular = (o = {}) => import('../sim/simulador.js').then(m => m.abrirSimulador(G, o)).catch(e => { console.error('[simular]', e); U.toast('No se pudo abrir el simulador'); });
+  const simular = h('button', { class:'rd-btn rd-hd-largo', type:'button', 'data-en':'operacion ingenieria', title:'Propuestas de flujo y «¿qué pasa si…?» con los tiempos medidos', on:{ click:() => G.simular() } }, 'Simular mejoras');
+  if (/[?&]simular=1\b/.test(location.search)) setTimeout(() => G.simular({ linea:new URLSearchParams(location.search).get('linea') || null }), 2500);
   // el reporte lo dibuja el agente 5 (motor/reporte): G.reporte.montar(el) o G.reporte.abrir()
   function abrirReporte(){
     const Rp = G.reporte;
@@ -407,7 +411,7 @@ export function montarIngenieria(U, raiz){
     h('option', { value:'auto' }, 'Auto'), h('option', { value:'si' }, 'Sí'), h('option', { value:'vidrio' }, 'Vidrio'), h('option', { value:'no' }, 'No'));
   const techo = h('label', { class:'rd-selbox', 'data-en':'ingenieria', title:'Auto lo oculta cuando la cámara está arriba del techo' }, h('span', {}, 'Techo'), techoSel);
   const hdIzq = h('div', { style:{ display:'contents' } }, modos, irA, herr);
-  const hdDer = h('div', { style:{ display:'contents' } }, reporte, techo);
+  const hdDer = h('div', { style:{ display:'contents' } }, simular, reporte, techo);
   G.bus.on('editor:tool', pintarHerr);
   G.bus.on('ruta:rapida', pintarHerr);
 

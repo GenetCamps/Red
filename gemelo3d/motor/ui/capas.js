@@ -67,7 +67,7 @@ export function crearCapas(G){
 
   function pintar(el){
     poner(el, ...lista().map(c => {
-      const n = SIN_CUENTA.has(c.id) || c.id.startsWith('etq-') ? '' : cuenta(c.id);
+      const n = SIN_CUENTA.has(c.id) || c.id.startsWith('etq-') || c.sinCuenta ? '' : cuenta(c.id);
       return h('button', { class:'rd-capa', type:'button', role:'switch', 'aria-checked':String(prendida(c.id)), title:c.n,
         on:{ click:() => aplicar(c.id, !prendida(c.id)) } },
         h('span', {}, c.n), n !== '' ? h('small', {}, n) : null, h('span', { class:'rd-sw', 'aria-hidden':'true' }));

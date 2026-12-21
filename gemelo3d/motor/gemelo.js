@@ -136,7 +136,8 @@ async function main(){
       }; }
     await progreso('Inventario…', 90);
     await modulo('./inv/inventario.js', 'crearInv', 'invd');
-    if (!G.reporte) await modulo('./reporte/reporte.js', 'crearReporte', 'reporte');   // agente 5: Reporte 2D (espagueti y yamazumi)
+    if (!G.reporte) await modulo('./reporte/reporte.js', 'crearReporte', 'reporte');
+    await modulo('./sim/recorridos3d.js', 'crearRecorridos3D', 'recPiso');   // 21-dic: recorridos de piso (trazo real del celular)   // agente 5: Reporte 2D (espagueti y yamazumi)
     await progreso('Editor…', 92);
     await modulo('./editor/editor.js', 'crearEditor', 'editor');
     // respaldo del layout por escenario (si el editor no lo aplica)

@@ -66,3 +66,14 @@ export function proponer(Y, { takt, pct = 95, net, meanOf, near = 3.5 }) {
       mov.length ? `Acercar ${mov.length} mesa${mov.length === 1 ? '' : 's'}.` : 'Sin mover mesas.'] }; });
   return { ops, t, sum, N, hoy, lim, takt, pct, G, props: out, pzHoy: net * 60 / hoy.cmax };
 }
+
+/* 20-dic · «Simular mejoras» (motor/sim/simulador.js): las mismas piezas de cálculo, para armar estaciones con un número de
+   personas dado (la gente real de hoy, o la que quede con ausentismo) sin cambiar nada de lo de arriba. */
+export { rpw, gente, cmaxOf };
+// el mejor reparto posible con N personas: el ciclo más corto que no pide más de N (misma búsqueda que la propuesta C)
+export function conGente(ops, t, G, N) {
+  const sum = t.reduce((a, b) => a + b, 0); N = Math.max(1, Math.round(N));
+  let lo = Math.max(sum / N, 0.1), hi = Math.max(sum, ...t), best = rpw(ops, t, G, hi, () => true);
+  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2, s = rpw(ops, t, G, mid, () => true); if (gente(s) <= N) { best = s; hi = mid; } else lo = mid; }
+  return best;
+}

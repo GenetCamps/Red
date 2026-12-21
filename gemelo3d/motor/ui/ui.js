@@ -338,6 +338,7 @@ export function crearUI(G, opts = {}){
     if (tour) acc.push(h('button', { class:'rd-btn', type:'button', style:{ flex:1 }, on:{ click:() => { cerrar(); if (tour.getAttribute('aria-pressed') !== 'true') U.hoja?.(true); tour.click(); } } },
       tour.getAttribute('aria-pressed') === 'true' ? '■ Detener el recorrido' : '▶ Recorrido por la planta'));
     if (ingv && ing.reporte) acc.push(h('button', { class:'rd-btn', type:'button', style:{ flex:1 }, on:{ click:() => { cerrar(); ing.reporte(); } } }, 'Reporte 2D'));
+    if (typeof G.simular === 'function' && (ingv || G.vista === 'operacion')) acc.push(h('button', { class:'rd-btn', type:'button', style:{ flex:1 }, on:{ click:() => { cerrar(); G.simular(); } } }, 'Simular mejoras'));
     if (acc.length) out.push(h('div', { class:'rd-sec', style:{ marginTop:'14px' } }, 'Más'), h('div', { style:{ display:'flex', gap:'8px', flexWrap:'wrap' } }, ...acc));
     return out;
   }

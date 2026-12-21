@@ -5,6 +5,7 @@ import { B, volarA } from '../nucleo/escena.js';
 import { reportBounds, rectPts } from './espagueti.js';
 import { aCSV } from './descargas.js';
 import { esc } from './apoyo.js';
+import { datos as recDatos, trazoSVG, crearReproductor, colorDe as recColor, nombreRec, mmss as recMMSS } from './recorridos_rep.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const INK = { t1:'#e7ebef', t2:'#a9b3bd', t3:'#6c7783', grid:'#26303b', crit:'#ff5a4f' };
@@ -18,6 +19,9 @@ const CSS = `
 .vz-main svg.far .vz-lab{display:none}
 .vz-main svg [data-r]{cursor:pointer}
 .vz-main svg.sel [data-r]:not(.on){opacity:.22}
+.vz-mini{background:#1b232c;border:1px solid #27323e;border-radius:6px;color:#e7ebef;padding:5px 9px;font:600 12px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.vz-mini:hover{border-color:#FFB020}
+.vz-rec.on path{filter:drop-shadow(0 0 3px rgba(0,0,0,.6))}
 .vz-tools{position:absolute;left:10px;top:10px;display:flex;gap:4px;align-items:center;background:rgba(14,19,24,.88);border:1px solid #27323e;border-radius:8px;padding:4px}
 .vz-tools button{background:#1b232c;border:1px solid #27323e;border-radius:6px;color:inherit;min-width:32px;height:30px;padding:0 9px;font-size:13px;font-weight:600;cursor:pointer}
 .vz-tools button:hover{border-color:#FFB020}
@@ -102,7 +106,15 @@ export function crearVisor(G, K, el, opts = {}){
   el.appendChild(root);
   const main = root.querySelector('.vz-main'), svg = root.querySelector('svg'), side = root.querySelector('.vz-side');
   const tip = root.querySelector('.vz-tip'), scaleEl = root.querySelector('.vz-scale'), pctEl = root.querySelector('[data-k=pct]');
-  const state = { view:'spag', S:null, over:null, sel:null, el:null, key:'', vb:null, home:null, box:null, metres:false, edit:null, snap:true };
+  const state = { view:'spag', S:null, over:null, sel:null, el:null, key:'', vb:null, home:null, box:null, metres:false, edit:null, snap:true, recSel:null };
+  // 21-dic · recorridos de piso reales: reproducir con su tiempo (2D sobre el plano o en el 3D)
+  // enfocar: al recorrer en el plano, ese recorrido queda resaltado y la vista se acerca a él
+  const REP = crearReproductor(G, { main, svg, alOcultar:() => opts.alOcultar?.(), alMostrar:() => { opts.alMostrar?.(); redraw(); },
+    enfocar:(id, D) => { state.recSel = id; if (state.view !== 'spag') { state.view = 'spag'; opts.alVista?.('spag'); } redraw(); const xs = D.pts.map(p => p[0]), zs = D.pts.map(p => p[1]), m = 12;
+      if (xs.length) { state.vb = fitTo({ x:Math.min(...xs) - m, y:Math.min(...zs) - m, w:Math.max(...xs) - Math.min(...xs) + 2 * m, h:Math.max(...zs) - Math.min(...zs) + 2 * m }); applyView(); } } });
+  // los recorridos elegidos y, aunque no esté elegido, el que se está recorriendo
+  const recsX = () => { if (state.view !== 'spag') return []; const L = [...(state.extra?.recs || [])], id = REP.id;
+    if (id && !L.some(x => x.id === id)) { const doc = G.recPiso?.doc?.(id); if (doc) L.push({ id, doc }); } return L; };
   const RO = () => !!(G.acceso?.ro ?? window.RD_RO);
   const cambio = que => { try { if (opts.cambio) opts.cambio(que); else if (G.esc?.cambio) G.esc.cambio(que); else G.bus.emit('esc:cambio', { que }); } catch (e) { console.warn('visor: no se pudo guardar', e); } };
   const world = e => { const r = main.getBoundingClientRect(), v = state.vb, { w, h } = size(); return [v.x + (e.clientX - r.left) / w * v.w, v.y + (e.clientY - r.top) / h * v.h]; };
@@ -158,8 +170,9 @@ export function crearVisor(G, K, el, opts = {}){
   svg.addEventListener('click', e => {
     if (skipClick || moved > 5) return;
     if (state.edit) { if (e.detail <= 1 && !e.target.closest('[data-stop]')) addStop(world(e)); return; }
+    const rc = e.target.closest('[data-rec]'); if (rc) { state.recSel = state.recSel === rc.dataset.rec ? null : rc.dataset.rec; redraw(); return; }
     const t = e.target.closest('[data-r]');
-    if (t) select(t.dataset.r, t.dataset.e || null); else if (state.sel) select(null);
+    if (t) select(t.dataset.r, t.dataset.e || null); else if (state.sel) select(null); else if (state.recSel && !REP.id) { state.recSel = null; redraw(); }
   });
   function hover(e){
     const t = e.target.closest('[data-tip]'); if (!t) { tip.hidden = true; return; }
@@ -207,13 +220,16 @@ export function crearVisor(G, K, el, opts = {}){
     Object.entries(S.moves || {}).forEach(([id, off]) => { const ob = K.rect(id); if (!ob || ob.kind === 'op' || ob.added || (S.adds || []).some(a => a.id === id)) return;
       o.push(`<path d="${poly(rectPts(ob.p, ob.l, ob.d, ob.a))}Z" fill="none" stroke="rgba(255,176,32,.7)" stroke-width="1.2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`);
       o.push(`<path d="${poly(rectPts([ob.p[0] + off[0], ob.p[1] + off[1]], ob.l, ob.d, ob.a + off[2]))}Z" fill="rgba(255,176,32,.5)" data-tip="Reubicado: ${esc(ob.n || id)}"/>`); });
+    const X = state.extra || {}; if (X.propio === false) over = null;
+    // 21-dic · otros escenarios elegidos: su ruta punteada de su color
+    for (const Sx of X.lista || []) for (const r of Sx.runners || []) { const P = C.buildPath(r, Sx); if (P) o.push(`<path d="${poly(P.pts)}" fill="none" stroke="${esc(r.color || '#e7ebef')}" stroke-opacity=".8" stroke-width="3" stroke-dasharray="10 6" stroke-linejoin="round" vector-effect="non-scaling-stroke" data-tip="${esc(Sx.name)} · ${esc(r.name)}"/>`); }
     if (over) (over.runners || []).forEach(r => { const P = C.buildPath(r); if (P) o.push(`<path d="${poly(P.pts)}" fill="none" stroke="rgba(231,235,239,.55)" stroke-width="2.5" stroke-dasharray="9 7" stroke-linejoin="round" vector-effect="non-scaling-stroke" data-tip="${esc(over.name)} · ${esc(r.name)}"/>`); });
     // grosor por frecuencia: la ruta con más ciclos por hora es la más gruesa
     const cphMax = Math.max(1e-9, ...(S.runners || []).map(r => C.statsOf(r, S).cph || 0));
     const stopG = (r, sp, i, ed) => { const nm = C.stopName(sp, i), kd = C.stopKind(sp, i), on = ed && state.edit.sel === i;
       return `<g class="vz-k" data-x="${sp.p[0]}" data-y="${sp.p[1]}"${ed ? ` data-stop="${i}"` : ''} data-tip="${esc(`${r.name} · parada ${i + 1}: ${nm}${kd ? ' · ' + kd : ''} · espera ${+sp.dwell || 0} s`)}">${on ? '<circle r="17" fill="none" stroke="#fff" stroke-width="2.5"/>' : ''}<circle r="${ed ? 12.5 : 10.5}" fill="${esc(r.color)}" stroke="#0e1318" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="700" fill="#0e1318">${i + 1}</text>`
         + `<g class="vz-lab"><rect x="${ed ? 19 : 14}" y="-9" width="${nm.length * 6.6 + 12}" height="18" rx="3" fill="rgba(14,19,24,.85)"/><text x="${ed ? 25 : 20}" y="4" font-size="11.5" font-weight="600" fill="#e7ebef">${esc(nm)}</text></g></g>`; };
-    (S.runners || []).forEach(r => {
+    (X.propio === false ? [] : S.runners || []).forEach(r => {
       const ed = !!state.edit && state.edit.rid === r.id;
       const P = C.buildPath(r);
       if (!P) { if (ed) { o.push(`<g data-r="${esc(r.id)}" class="on">`); (r.stops || []).forEach((sp, i) => o.push(stopG(r, sp, i, true))); o.push('</g>'); } return; }
@@ -227,19 +243,29 @@ export function crearVisor(G, K, el, opts = {}){
       (r.stops || []).forEach((sp, i) => o.push(stopG(r, sp, i, ed)));
       o.push('</g>');
     });
+    // 21-dic · recorridos de piso reales (el trazo dibujado en el celular), encima de todo; el seleccionado o el que se reproduce, con nombres
+    const RS = recsX(), foco = REP.id || state.recSel;
+    RS.forEach(x => { if (x.id !== foco) o.push(trazoSVG(x.id, x.doc, x.D || (x.D = recDatos(x.doc)), esc, { tenue:!!foco })); });
+    RS.forEach(x => { if (x.id === foco) o.push(trazoSVG(x.id, x.doc, x.D || (x.D = recDatos(x.doc)), esc, { on:true })); });
     svg.innerHTML = o.join('');
     return { x:Bx.x0, y:Bx.z0, w:Bx.x1 - Bx.x0, h:Bx.z1 - Bx.z0 };
   }
 
   /* ---------- yamazumi ---------- */
+  // 21-dic · X = state.extra: { propio (rutas del escenario abierto sí/no), lista (otros escenarios y recorridos medidos elegidos),
+  // ref ('hora' | 'ciclo': unidad elegida en el reporte; sin elegir, la del escenario) }
   function drawYama(S, Cm){
     state.metres = false;
-    const ELEMS = C.ELEMS, ref = S.ref === 'ciclo' ? 'ciclo' : 'hora', fs = 13, fmtN = C.fmtN;
-    const runners = S.runners || [];
+    const X = state.extra || {}, ELEMS = C.ELEMS, ref = X.ref || (S.ref === 'ciclo' ? 'ciclo' : 'hora'), fs = 13, fmtN = C.fmtN;
+    const runners = X.propio === false ? [] : S.runners || [];
+    if (X.propio === false) Cm = null;
     const names = [...new Set([...runners.map(r => r.name), ...(Cm ? (Cm.runners || []).map(r => r.name) : [])])];
     const val = (y, k) => ref === 'hora' ? (y.reqC !== null ? y.e[k] * y.reqC / 60 : null) : y.e[k] / y.loops / 60;
     const get = (Sx, n) => { const r = (Sx.runners || []).find(x => x.name === n); return r ? { r, y:C.yamaOf(r, Sx) } : null; };
     const cols = names.map(n => ({ n, a:Cm ? get(Cm, n) : null, b:get(S, n) }));
+    // los otros escenarios elegidos: cada ruta es una barra más, con el nombre del escenario abajo
+    const sinRec = t => String(t || '').replace(/^Recorrido:\s*/, '');
+    for (const Sx of X.lista || []) for (const r of Sx.runners || []) cols.push({ n:sinRec(Sx.name), tag:Sx.name, ext:Sx, a:null, b:{ r, y:C.yamaOf(r, Sx) } });
     let vmax = ref === 'hora' ? +(S.avail || 51) * 1.15 : 1;
     cols.forEach(c => [c.a, c.b].forEach(x => { if (!x) return; const tot = ELEMS.reduce((t, E) => t + (val(x.y, E.k) || 0), 0); vmax = Math.max(vmax, tot * 1.12); if (ref === 'ciclo' && x.y.pitch) vmax = Math.max(vmax, x.y.pitch * 1.15); }));
     const raw = vmax / 5, p10 = Math.pow(10, Math.floor(Math.log10(raw || 1))), f = raw / p10, step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p10, top = Math.ceil(vmax / step) * step;
@@ -250,17 +276,17 @@ export function crearVisor(G, K, el, opts = {}){
     o.push(`<text transform="translate(18 ${py + ph / 2}) rotate(-90)" text-anchor="middle" font-size="${fs - 1}" fill="${INK.t2}">${ref === 'hora' ? 'minutos de trabajo por hora' : 'minutos por ciclo'}</text>`);
     if (!cols.length) o.push(`<text x="${px + pw / 2}" y="${py + ph / 2}" text-anchor="middle" font-size="${fs}" fill="${INK.t2}">Sin runners en el escenario</text>`);
     const sw = pw / Math.max(1, cols.length), bw = Math.min(pair ? 46 : 62, sw * (pair ? .36 : .56)), unit = ref === 'hora' ? 'min/h' : 'min/vuelta';
-    const bar = (x, it, ghost) => {
-      const y = it.y, rid = ghost ? '' : ` data-r="${esc(it.r.id)}"`; let acc = 0;
+    const bar = (x, it, ghost, ext) => {
+      const y = it.y, rid = ghost || ext ? '' : ` data-r="${esc(it.r.id)}"`, quien = ext ? `${it.r.name} (${ext.name})` : it.r.name; let acc = 0;
       if (ref === 'hora' && y.req === null) { const h = Y(0) - Y(top * .35);
-        o.push(`<g${rid} data-tip="${esc(it.r.name)}: falta capturar entregas requeridas por hora"><rect x="${x}" y="${Y(top * .35)}" width="${bw}" height="${h}" fill="transparent" stroke="${INK.t3}" stroke-dasharray="4 4"/><text transform="translate(${x + bw / 2 + 4} ${Y(top * .175)}) rotate(-90)" text-anchor="middle" font-size="${fs - 2}" fill="${INK.t2}">captura entregas/h</text></g>`); return; }
+        o.push(`<g${rid} data-tip="${esc(quien)}: falta capturar entregas requeridas por hora · usa «Minutos por vuelta» arriba"><rect x="${x}" y="${Y(top * .35)}" width="${bw}" height="${h}" fill="transparent" stroke="${INK.t3}" stroke-dasharray="4 4"/><text transform="translate(${x + bw / 2 + 4} ${Y(top * .175)}) rotate(-90)" text-anchor="middle" font-size="${fs - 2}" fill="${INK.t2}">captura entregas/h</text></g>`); return; }
       const segs = ELEMS.map(E => ({ E, v:val(y, E.k) || 0 })).filter(s => s.v > 0), tot = segs.reduce((t, s) => t + s.v, 0);
-      o.push(`<g${rid}${!ghost && state.sel === it.r.id ? ' class="on"' : ''}${ghost ? ' opacity=".4"' : ''}>`);
+      o.push(`<g${rid}${!ghost && !ext && state.sel === it.r.id ? ' class="on"' : ''}${ghost ? ' opacity=".4"' : ''}>`);
       segs.forEach((sg, i) => { const y0 = Y(acc), y1 = Y(acc + sg.v); acc += sg.v; const h = Math.max(1, y0 - y1 - (i < segs.length - 1 ? 2 : 0));
         const src = sg.E.k === 'x' ? 'medido − modelo' : sg.E.k === 's' ? (S.allow || 0) + '% del tiempo normal' : y.src[sg.E.k] === 'MED' ? 'medido' : 'estimado';
-        const tp = `${it.r.name}${ghost ? ' (' + (Cm?.name || '') + ')' : ''} · ${sg.E.name}: ${fmtN(sg.v, 1)} ${unit} (${fmtN(sg.v / Math.max(1e-9, tot) * 100, 0)}%) · ${src}`;
-        const on = !ghost && state.sel === it.r.id && state.el === sg.E.k;
-        o.push(`<rect${ghost ? '' : ` data-r="${esc(it.r.id)}" data-e="${sg.E.k}"`} x="${x}" y="${y1}" width="${bw}" height="${h}" fill="${sg.E.col}"${sg.E.hatch ? ' fill-opacity=".6" stroke="' + sg.E.col + '" stroke-dasharray="3 3"' : ''}${on ? ' stroke="#fff" stroke-width="2.5"' : ''} data-tip="${esc(tp)}"/>`);
+        const tp = `${quien}${ghost ? ' (' + (Cm?.name || '') + ')' : ''} · ${sg.E.name}: ${fmtN(sg.v, 1)} ${unit} (${fmtN(sg.v / Math.max(1e-9, tot) * 100, 0)}%) · ${src}`;
+        const on = !ghost && !ext && state.sel === it.r.id && state.el === sg.E.k;
+        o.push(`<rect${ghost || ext ? '' : ` data-r="${esc(it.r.id)}" data-e="${sg.E.k}"`} x="${x}" y="${y1}" width="${bw}" height="${h}" fill="${sg.E.col}"${sg.E.hatch ? ' fill-opacity=".6" stroke="' + sg.E.col + '" stroke-dasharray="3 3"' : ''}${on ? ' stroke="#fff" stroke-width="2.5"' : ''} data-tip="${esc(tp)}"/>`);
         if (!ghost && y.src[sg.E.k] === 'MED' && sg.E.k !== 'x' && h > fs) o.push(`<text class="mono" x="${x + bw / 2}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" font-size="${fs - 2}" fill="#0e1318">M</text>`); });
       if (!ghost) {
         if (ref === 'ciclo' && y.pitch) o.push(`<line x1="${x - 7}" x2="${x + bw + 7}" y1="${Y(y.pitch)}" y2="${Y(y.pitch)}" stroke="${INK.t1}" stroke-width="2" stroke-dasharray="5 3"/>`);
@@ -269,9 +295,12 @@ export function crearVisor(G, K, el, opts = {}){
       o.push('</g>');
     };
     cols.forEach((c, i) => { const cx = px + sw * i + sw / 2;
-      if (pair) { if (c.a) bar(cx - bw - 3, c.a, true); if (c.b) bar(cx + 3, c.b, false); } else if (c.b) bar(cx - bw / 2, c.b, false);
-      const it = c.b || c.a, nm = c.n.length > 17 ? c.n.slice(0, 16) + '…' : c.n;
-      o.push(`<rect x="${cx - 5}" y="${Y(0) + 9}" width="10" height="10" rx="2" fill="${esc(it.r.color)}"/><text x="${cx}" y="${Y(0) + 36}" text-anchor="middle" font-size="${fs - 1}" font-weight="600" fill="${INK.t1}">${esc(nm)}</text><text class="mono" x="${cx}" y="${Y(0) + 52}" text-anchor="middle" font-size="${fs - 2}" fill="${INK.t3}">${C.fmtMS(it.y.perV)}/v</text>`); });
+      if (c.ext) bar(cx - bw / 2, c.b, false, c.ext);
+      else if (pair) { if (c.a) bar(cx - bw - 3, c.a, true); if (c.b) bar(cx + 3, c.b, false); } else if (c.b) bar(cx - bw / 2, c.b, false);
+      const it = c.b || c.a, corta = (t, k) => t.length > k ? t.slice(0, k - 1) + '…' : t;
+      // escenario elegido: «Área · fecha» en dos renglones (la fecha distingue dos recorridos de la misma área)
+      const m2 = c.ext && c.n.match(/^(.*?)\s*·\s*(\d{4}-\d{2}-\d{2})$/), nm = corta(m2 ? m2[1] : c.n, 17), sub = m2 ? m2[2].slice(5).split('-').reverse().join('/') + ' · ' : '';
+      o.push(`<rect x="${cx - 5}" y="${Y(0) + 9}" width="10" height="10" rx="2" fill="${esc(it.r.color)}"/><text x="${cx}" y="${Y(0) + 36}" text-anchor="middle" font-size="${fs - 1}" font-weight="600" fill="${INK.t1}">${esc(nm)}</text><text class="mono" x="${cx}" y="${Y(0) + 52}" text-anchor="middle" font-size="${fs - 2}" fill="${INK.t3}">${sub}${C.fmtMS(it.y.perV)}/v</text>${c.ext ? `<title>${esc(c.tag)}</title>` : ''}`); });
     if (ref === 'hora') { const av = +(S.avail || 51);
       o.push(`<line x1="${px}" x2="${px + pw}" y1="${Y(av)}" y2="${Y(av)}" stroke="${INK.crit}" stroke-width="2" stroke-dasharray="7 4"/><text class="mono" x="${px + pw}" y="${Y(av) - 6}" text-anchor="end" font-size="${fs - 1}" fill="${INK.t1}">Disponible ${fmtN(av, 0)} min/h = 100%</text>`); }
     o.push(`<line x1="${px}" x2="${px + pw}" y1="${Y(0)}" y2="${Y(0)}" stroke="${INK.t3}"/>`);
@@ -297,29 +326,42 @@ export function crearVisor(G, K, el, opts = {}){
         <div class="vz-btns">${!RO() && state.view !== 'yama' ? '<button data-ed="start">Editar ruta</button>' : ''}<button data-cron="1">Cronometrar${(sel.cron?.laps?.length) ? ' (' + sel.cron.laps.length + ')' : ''}</button></div></div>`); }
     if (state.view === 'yama') {
       const T = (C.yamaTotals || (() => ({ ref:'hora', load:0, need:0, n:rs.length, over:0 })))(S);
-      o.push(`<h5>Yamazumi · ${T.ref === 'ciclo' ? 'ciclo objetivo' : 'carga por hora'}</h5><div class="vz-leg">${C.ELEMS.map(E => `<span><i style="background:${E.col}"></i>${esc(E.name)}</span>`).join('')}</div>`);
-      rs.forEach(r => { const y = C.yamaOf(r, S);
+      o.push(`<h5>Yamazumi · ${(state.extra?.ref || T.ref) === 'ciclo' ? 'minutos por vuelta' : 'carga por hora'}</h5><div class="vz-leg">${C.ELEMS.map(E => `<span><i style="background:${E.col}"></i>${esc(E.name)}</span>`).join('')}</div>`);
+      (state.extra?.propio === false ? [] : rs).forEach(r => { const y = C.yamaOf(r, S);
         o.push(`<button class="vz-row${state.sel === r.id ? ' on' : ''}" data-rid="${esc(r.id)}"><i style="background:${esc(r.color)}"></i><span><b>${esc(r.name)}</b><small>${fmtMS(y.perV)}/vuelta · ${y.req !== null ? fmtN(y.req, 1) + ' req/h' : 'sin demanda'} · cap ${fmtN(y.capV, 1)}/h</small></span><em class="${y.sat !== null && y.sat > 1 ? 'over' : ''}">${y.sat !== null ? fmtN(y.sat * 100, 0) + '%' : '—'}</em></button>`); });
-      o.push(`<div class="vz-tot">${T.ref === 'hora' ? `Carga ${fmtN(T.load, 1)} min/h · ${fmtN(T.need, 2)} personas` : `${T.n} runners`}${T.over ? ` · <span style="color:#ff5a4f">${T.over} sobre 100%</span>` : ''}</div>`);
-      if (over) o.push(`<p>Barras tenues: ${esc(over.name)}.</p>`);
+      o.push(`<div class="vz-tot">${(state.extra?.ref || T.ref) === 'hora' ? `Carga ${fmtN(T.load, 1)} min/h · ${fmtN(T.need, 2)} personas` : `${T.n} runners`}${T.over ? ` · <span style="color:#ff5a4f">${T.over} sobre 100%</span>` : ''}</div>`);
+      if (over && state.extra?.propio !== false) o.push(`<p>Barras tenues: ${esc(over.name)}.</p>`);
+      const XL = state.extra?.lista || [];
+      if (XL.length) { o.push(`<h5>También elegidos</h5>`);
+        XL.forEach(Sx => (Sx.runners || []).forEach(r => { const y = C.yamaOf(r, Sx);
+          o.push(`<div class="vz-row" style="cursor:default"><i style="background:${esc(r.color)}"></i><span><b>${esc(Sx.name)}</b><small>${esc(r.name)} · ${fmtMS(y.perV)}/vuelta · ${y.req !== null ? fmtN(y.req, 1) + ' req/h' : 'sin demanda'}</small></span><em class="${y.sat !== null && y.sat > 1 ? 'over' : ''}">${y.sat !== null ? fmtN(y.sat * 100, 0) + '%' : '—'}</em></div>`); })); }
     } else {
       const tot = C.totals(S);
-      o.push(`<h5>Diagrama de espagueti</h5><p>${esc(S.name)} · distancias en metros reales sobre el plano.</p>`);
-      rs.forEach(r => { const s = C.statsOf(r, S), ro2 = over && (over.runners || []).find(x => x.name === r.name), so = ro2 && C.statsOf(ro2, over), dm = so ? s.mph - so.mph : 0;
+      const RS = recsX(), propio = state.extra?.propio !== false;
+      if (RS.length) { o.push(`<h5>Recorridos de piso · reales (${RS.length})</h5><p>Lo que se dibujó en el celular, tal como se caminó. Clic en uno para ver sus paradas; «Recorrer» lo reproduce con su tiempo.</p>`);
+        RS.forEach(x => { const D = x.D || (x.D = recDatos(x.doc)), on = state.recSel === x.id || REP.id === x.id;
+          o.push(`<div class="vz-row${on ? ' on' : ''}" data-recsel="${esc(x.id)}" style="flex-wrap:wrap;cursor:pointer"><i style="background:${recColor(x.id)}"></i><span><b>${esc(nombreRec(x.doc))}</b><small>${Math.round(D.m)} m · ${recMMSS(D.dur)} · ${D.stops.length} paradas${x.doc.turno ? ' · turno ' + esc(x.doc.turno) : ''}</small></span>`
+            + `<span style="display:flex;gap:6px;width:100%;margin-top:6px"><button class="vz-mini" data-recp="${esc(x.id)}">▶ Recorrer</button><button class="vz-mini" data-rec3="${esc(x.id)}">Recorrer en 3D</button></span></div>`); }); }
+      if (!propio) { if (!RS.length && !(state.extra?.lista || []).length) o.push('<p>Elige qué ver con el botón «Elegir qué ver» de arriba.</p>'); }
+      else o.push(`<h5>Diagrama de espagueti</h5><p>${esc(S.name)} · distancias en metros reales sobre el plano.</p>`);
+      (propio ? rs : []).forEach(r => { const s = C.statsOf(r, S), ro2 = over && (over.runners || []).find(x => x.name === r.name), so = ro2 && C.statsOf(ro2, over), dm = so ? s.mph - so.mph : 0;
         const cmp = !over ? '' : so ? `<small style="color:${dm <= 0 ? '#3FB27F' : '#FF6B5C'}">contra ${esc(over.name)}: ${dm > 0 ? '+' : ''}${fmtN(dm)} m/h · ${s.len - so.len > 0 ? '+' : ''}${fmtN(s.len - so.len, 1)} m por ciclo</small>` : `<small>no existe en ${esc(over.name)}</small>`;
         o.push(`<button class="vz-row${state.sel === r.id ? ' on' : ''}" data-rid="${esc(r.id)}"><i style="background:${esc(r.color)}"></i><span><b>${esc(r.name)} · ${esc(typeName(r))}</b><small>${s.n} paradas · ${fmtN(s.len, 1)} m · ciclo ${fmtMS(s.cycle)} · ${fmtN(s.cph, 1)}/h</small>${cmp}</span><em>${fmtN(s.mph)} m/h</em></button>`); });
-      o.push('<p>El grosor de cada ruta es proporcional a sus ciclos por hora.</p>');
-      o.push(`<div class="vz-tot">Total ${fmtN(tot.mph)} m/h · ${fmtN(tot.mph * (+(S.shiftH || 12)) / 1000, 1)} km/turno</div>`);
+      if (propio) o.push('<p>El grosor de cada ruta es proporcional a sus ciclos por hora.</p>');
+      if (propio) o.push(`<div class="vz-tot">Total ${fmtN(tot.mph)} m/h · ${fmtN(tot.mph * (+(S.shiftH || 12)) / 1000, 1)} km/turno</div>`);
       if (over) { const to = C.totals(over), d = tot.mph - to.mph; o.push(`<p>Punteado: ${esc(over.name)} (${fmtN(to.mph)} m/h).<br><b style="color:${d <= 0 ? '#3FB27F' : '#FF6B5C'}">Diferencia ${d > 0 ? '+' : ''}${fmtN(d)} m/h${to.mph ? ' (' + (d > 0 ? '+' : '') + fmtN(d / to.mph * 100, 1) + '%)' : ''}</b></p>`); }
       const mv = Object.keys(S.moves || {}).length; if (mv) o.push(`<p style="color:#FFB020">${mv} objetos reubicados contra el plano (ámbar).</p>`);
     }
-    if (!rs.length) o.push('<p>Este escenario no tiene runners. Agrega uno en la vista de ingeniería para ver su ruta y su yamazumi.</p>');
+    if (!rs.length && state.extra?.propio !== false) o.push('<p>Este escenario no tiene runners. Agrega uno en la vista de ingeniería para ver su ruta y su yamazumi.</p>');
     side.innerHTML = o.join('');
   }
   side.addEventListener('click', e => {
     const row = e.target.closest('.vz-stop');
     if (row && state.edit && !e.target.closest('select,input,button')) { const i = +row.dataset.si; state.edit.sel = state.edit.sel === i ? -1 : i; redraw(); return; }
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button');
+    if (b?.dataset.recp || b?.dataset.rec3) { const id = b.dataset.recp || b.dataset.rec3, x = recsX().find(q => q.id === id); if (x) { state.recSel = id; REP.abrir(id, x.doc, b.dataset.rec3 ? '3d' : '2d'); redraw(); } return; }
+    const rr = !b && e.target.closest('[data-recsel]'); if (rr) { state.recSel = state.recSel === rr.dataset.recsel ? null : rr.dataset.recsel; redraw(); return; }
+    if (!b) return;
     if (b.dataset.ed === 'start') startEdit(state.sel);
     else if (b.dataset.ed === 'done') endEdit();
     else if (b.dataset.ed === 'undo') undo();
@@ -459,7 +501,7 @@ export function crearVisor(G, K, el, opts = {}){
     const key = state.view + '|' + [box.x, box.y, box.w, box.h].map(v => Math.round(v)).join(',');
     state.box = box;
     if (key !== state.key || !state.vb) { state.key = key; state.home = fitTo(box); state.vb = { ...state.home }; }
-    applyView(); drawSide();
+    applyView(); drawSide(); REP.enRedraw();
   }
 
   /* ---------- resaltado en 3D ---------- */
@@ -504,12 +546,12 @@ export function crearVisor(G, K, el, opts = {}){
   }
 
   return {
-    render(view, S, over){ state.view = view === 'yama' ? 'yama' : 'spag'; state.S = S; state.over = over || null; if (state.sel && !runnerById(state.sel)) { state.sel = null; state.el = null; }
+    render(view, S, over, extra){ state.view = view === 'yama' ? 'yama' : 'spag'; if (state.view !== 'spag' && REP.modo === '2d') REP.cerrar(); state.S = S; state.over = over || null; state.extra = extra || null; if (state.sel && !runnerById(state.sel)) { state.sel = null; state.el = null; }
       if (state.edit && (state.view !== 'spag' || !editR())) state.edit = null; if (cron && !runnerById(cron.rid)) cronClose(); else redraw(); },
     edit:{ start:startEdit, end:endEdit, add:addStop, move:moveStop, del:delStop, undo, snap },
     cron:{ open:id => cronOpen(runnerById(id)), tap:k => cronTap(k), lap:() => cronLap(), apply:() => cronApply(), importCsv:t => cronImport(t), close:() => cronClose(), laps:() => cron ? cron.laps : null, csv:id => cronCsv(runnerById(id)) },
     select, show3D:(id, elk) => show3D(runnerById(id), elk || null), clear3D, fit, svgTexto,
     state:() => ({ view:state.view, sel:state.sel, el:state.el, vb:state.vb, home:state.home, runners:(state.S?.runners || []).length, nodes:svg.childNodes.length, edit:!!state.edit }),
-    destruir(){ clear3D(); cronClose(); ro.disconnect(); removeEventListener('keydown', teclas, true); root.remove(); },
+    recorrer:REP, destruir(){ REP.cerrar(); clear3D(); cronClose(); ro.disconnect(); removeEventListener('keydown', teclas, true); root.remove(); },
   };
 }
