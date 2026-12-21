@@ -85,6 +85,6 @@ export function crearRecorridos3D(G){
   // solo(id): mientras se recorre uno en el 3D, los demás se esconden (y ese se ve aunque su capa esté apagada); solo(null) regresa a las capas
   let SOLO = null;
   function solo(id){ SOLO = id || null; for (const [k, v] of vivos) v.o.node.setEnabled(SOLO ? k === SOLO : (G.ui?.capas?.prendida ? G.ui.capas.prendida(v.o.capa) : true)); }
-  G.bus.on('capa', ({ id }) => { if (SOLO && String(id).startsWith('rec-')) solo(SOLO); });
+  G.bus.on('capa', ({ id }) => { if (SOLO && (String(id).startsWith('rec-') || id === 'recpiso')) solo(SOLO); });
   return { get n(){ return vivos.size; }, ids:() => [...vivos.keys()], raiz, docs:() => new Map(DOCS), doc:id => DOCS.get(id) || null, solo };
 }

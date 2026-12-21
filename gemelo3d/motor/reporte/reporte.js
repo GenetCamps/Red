@@ -27,6 +27,10 @@ const CSS = `
 #rdRep .rp-cuerpo{flex:1;display:flex;min-height:0}
 /* 21-dic · Yamazumi: elegir qué ver (escenarios y recorridos medidos) y la unidad */
 #rdRep .rp-yam{display:flex;gap:8px;align-items:center;position:relative}
+#rdRep .rp-sw{display:inline-flex;align-items:center;gap:8px}#rdRep .rp-sw[hidden]{display:none}
+#rdRep .rp-sw i{width:30px;height:17px;border-radius:9px;background:#3a4552;position:relative;transition:background .15s}
+#rdRep .rp-sw i::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#e7ebef;transition:left .15s}
+#rdRep .rp-sw[aria-checked=true] i{background:#FFB020}#rdRep .rp-sw[aria-checked=true] i::after{left:15px}
 #rdRep .rp-yam[hidden],#rdRep .rp-seg[hidden]{display:none}
 #rdRep .rp-seg button[data-u].on{background:#2a3642;color:#e7ebef}
 #rdRep .rp-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:min(420px,92vw);max-height:min(60vh,520px);overflow:auto;background:#12181f;border:1px solid #27323e;border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.5);padding:10px 12px}
@@ -94,6 +98,8 @@ export function crearReporte(G){
   }
   function marcarY(){ if (!root) return; const z = root.querySelector('[data-k=yam]'); if (z) z.hidden = !!G.yam?.activo;
     const us = root.querySelector('[data-k=useg]'); if (us) us.hidden = vista !== 'yama';
+    // interruptor de los recorridos en el 3D: el mismo de Capas («Recorridos de piso»)
+    const sw = root.querySelector('[data-a=rec3d]'); if (sw) { sw.hidden = !(G.recPiso?.n > 0) || !G.ui?.capas; if (!sw.hidden) sw.setAttribute('aria-checked', String(G.ui.capas.prendida('recpiso'))); }
     const nr = recorridos().filter(x => Y.ids.has(x.id)).length, ne = elegidos().filter(x => !escId(x.id)).length, b = root.querySelector('[data-a=elegir]');
     if (b) b.textContent = nr || ne || !propio() ? 'Ver: ' + [propio() ? 'escenario' : '', nr ? `${nr} recorrido${nr === 1 ? '' : 's'}` : '', ne ? `${ne} escenario${ne === 1 ? '' : 's'} más` : ''].filter(Boolean).join(' + ') + ' ▾' : 'Elegir qué ver ▾';
     const u = unidad(); root.querySelectorAll('[data-u]').forEach(x => x.classList.toggle('on', x.dataset.u === u)); }
@@ -108,6 +114,7 @@ export function crearReporte(G){
       <div class="rp-yam" data-k="yam" hidden><button class="rp-btn" data-a="elegir" aria-expanded="false" title="Ver en la misma gráfica las rutas de otros escenarios y los recorridos medidos">Elegir qué ver ▾</button>
         <div class="rp-seg" role="group" aria-label="Unidad" data-k="useg"><button data-u="hora" title="Minutos de trabajo en cada hora (necesita entregas por hora)">Min por hora</button><button data-u="ciclo" title="Minutos de cada vuelta, tal como se midió">Min por vuelta</button></div>
         <div class="rp-pop" data-k="pop" hidden></div></div>
+      <button class="rp-btn rp-sw" data-a="rec3d" role="switch" aria-checked="true" hidden title="Prende o apaga en el 3D todos los recorridos de piso juntos (lo mismo que en Capas)"><span>Recorridos en el 3D</span><i aria-hidden="true"></i></button>
       <label><input type="checkbox" data-k="over"> Comparar con</label><select data-k="overSel" aria-label="Escenario a comparar"></select>
       <button class="rp-btn" data-a="png">Descargar PNG</button><button class="rp-btn" data-a="csv">Descargar CSV</button>
       ${el ? '' : '<button class="rp-btn rp-x" data-a="x" aria-label="Cerrar reporte">×</button>'}</div><div class="rp-cuerpo"></div>`;
@@ -115,6 +122,7 @@ export function crearReporte(G){
     root.addEventListener('click', e => {
       const pp = root.querySelector('[data-k=pop]'); if (pp && !pp.hidden && !e.target.closest('.rp-yam')) { pp.hidden = true; root.querySelector('[data-a=elegir]')?.setAttribute('aria-expanded', 'false'); }
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'rec3d') { const C = G.ui?.capas; if (C) C.aplicar('recpiso', !C.prendida('recpiso')); marcarY(); return; }
       if (b.dataset.a === 'elegir') { const el = root.querySelector('[data-k=pop]'); el.hidden = !el.hidden; b.setAttribute('aria-expanded', String(!el.hidden)); if (!el.hidden) pop(); return; }
       if (b.dataset.u) { Y.u = b.dataset.u; guardarY(); pintar(); return; }
       if (b.dataset.elAcc) { if (b.dataset.elAcc === 'todos') { recorridos().forEach(x => Y.ids.add(x.id)); }
@@ -176,7 +184,8 @@ export function crearReporte(G){
 
   let t = 0; const refrescar = () => { if (!abierto || !root) return; clearTimeout(t); t = setTimeout(() => { opciones(); pintar(); }, 80); };
   const offs = [G.bus.on('esc:cargado', refrescar), G.bus.on('esc:lista', refrescar), G.bus.on('esc:cambio', refrescar), G.bus.on('sim:datos', refrescar),
-    G.bus.on('recorridos:piso', () => { if (Y.auto) Y = leerY(); refrescar(); })];
+    G.bus.on('recorridos:piso', () => { if (Y.auto) Y = leerY(); refrescar(); }),
+    G.bus.on('capa', ({ id }) => { if (id === 'recpiso' || String(id).startsWith('rec-')) marcarY(); })];
 
   const R = {
     abrir, cerrar, montar, png, csv, lienzo, contexto:ctx,

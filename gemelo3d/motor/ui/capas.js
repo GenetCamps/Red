@@ -34,10 +34,17 @@ export function crearCapas(G){
     // F5 (pedido del agente 2): capas que agregan los extras de la planta (plantas_extra/*) en G.capasExtra
     for (const c of G.capasExtra || []) if (c?.id && !ids.has(c.id)) { ids.add(c.id); L.push({ ...c, n:c.n || c.id, auto:true }); }
     for (const c of L) if (c.def === false && on[c.id] === undefined) on[c.id] = false;
+    // 21-dic: «Recorridos de piso» prende y apaga todos juntos; va junto al mapa de calor y debajo de él, sangrados, cada recorrido
+    const hijos = L.filter(c => c.id.startsWith('rec-'));
+    if (hijos.length) { for (const c of hijos) { L.splice(L.indexOf(c), 1); c.hijo = true; }
+      let i = L.findIndex(c => c.id === 'calor'); if (i < 0) i = L.findIndex(c => c.id === 'runners'); i = i < 0 ? L.length : i + 1;
+      L.splice(i, 0, { id:'recpiso', n:'Recorridos de piso', auto:true, cuantos:hijos.length }, ...hijos); }
     const ks = new Set((G.etiquetas || []).map(e => e.k).filter(Boolean));
     if (ks.size > 1 || ks.has('eje')) for (const k of ks) mas('etq-' + k, ETQ_N[k] || 'Etiquetas · ' + k);
     return L;
   };
+  const LLR = () => 'rd_recpiso_v1_' + (G.planta?.id || G.id || '');
+  try { if (localStorage.getItem(LLR()) === '0') on.recpiso = false; } catch (_) {}
   const cuenta = id => { let n = 0; for (const o of G.OBJ.values()) if (o.capa === id) n++; return n; };
   for (const id of APAGADAS) on[id] = false;
 
@@ -50,25 +57,31 @@ export function crearCapas(G){
     else if (id === 'plano') { if (P?.ocultar) { P.ocultar.plano = !v; if (v) P.cargarPlano?.().then(ok => { if (!ok) G.toast?.('No encontré las imágenes del plano de esta planta'); }); else P.dibujar(true); } }
     else if (id === 'etq') { document.body.classList.toggle('rd-sin-etq', !v); (G.letreros || []).forEach(l => l.setEnabled?.(v)); }
     else if (id.startsWith('etq-')) { /* las filtra etiquetas.js con prendida() */ }
+    else if (id === 'recpiso') {   // todos los recorridos de piso juntos (cada uno se puede prender después por separado)
+      for (const c of lista()) if (c.id.startsWith('rec-')) { on[c.id] = v; for (const o of G.OBJ.values()) if (o.capa === c.id) o.node?.setEnabled?.(v); }
+      try { localStorage.setItem(LLR(), v ? '1' : '0'); } catch (_) {} }
     else for (const o of G.OBJ.values()) if (o.capa === id) o.node?.setEnabled?.(v);
     G.lotes?.capa?.(id, v);        // planta grande: equipos fijos agrupados (cargar.js)
     G.bus.emit('capa', { id, on:v });
     pintarTodo();
   }
-  const prendida = id => on[id] !== false;
+  // un recorrido sin elección propia sigue al general; el general se ve prendido si hay al menos uno prendido
+  const prendida = id => { if (id === 'recpiso') { const hs = lista().filter(c => c.id.startsWith('rec-')); return hs.length ? hs.some(c => prendida(c.id)) : on.recpiso !== false; }
+    if (id.startsWith('rec-') && on[id] === undefined) return on.recpiso !== false; return on[id] !== false; };
 
   // al terminar de cargar: las capas que empiezan apagadas (def:false) se apagan de verdad en sus módulos
   G.bus.on('carga:lista', () => setTimeout(() => { for (const c of lista()) if (on[c.id] === false && c.id !== 'plano' && c.id !== 'etq-eje') aplicar(c.id, false); pintarTodo(); }, 0));
   // lo que se agrega después respeta su capa apagada
-  G.bus.on('obj:alta', ({ obj }) => { if (obj && on[obj.capa] === false) obj.node?.setEnabled?.(false); });
+  G.bus.on('obj:alta', ({ obj }) => { if (obj && !prendida(obj.capa)) obj.node?.setEnabled?.(false); });
+  G.bus.on('recorridos:piso', () => pintarTodo());
   // los conteos cambian cuando la simulación da de alta o de baja runners (y con el escenario)
   let tConteo = 0; const recontar = () => { clearTimeout(tConteo); tConteo = setTimeout(() => pintarTodo(), 150); };
   for (const ev of ['runner:alta', 'runner:baja', 'layout:aplicado']) G.bus.on(ev, recontar);
 
   function pintar(el){
     poner(el, ...lista().map(c => {
-      const n = SIN_CUENTA.has(c.id) || c.id.startsWith('etq-') || c.sinCuenta ? '' : cuenta(c.id);
-      return h('button', { class:'rd-capa', type:'button', role:'switch', 'aria-checked':String(prendida(c.id)), title:c.n,
+      const n = c.id === 'recpiso' ? c.cuantos : SIN_CUENTA.has(c.id) || c.id.startsWith('etq-') || c.sinCuenta ? '' : cuenta(c.id);
+      return h('button', { class:'rd-capa' + (c.hijo ? ' rd-capa--hijo' : ''), type:'button', role:'switch', 'aria-checked':String(prendida(c.id)), title:c.n,
         on:{ click:() => aplicar(c.id, !prendida(c.id)) } },
         h('span', {}, c.n), n !== '' ? h('small', {}, n) : null, h('span', { class:'rd-sw', 'aria-hidden':'true' }));
     }));
