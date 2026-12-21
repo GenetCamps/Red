@@ -103,15 +103,17 @@ export function armarNave(ctx, nave, andenes = []){
     if (y0 < hb) muro(P0[0], P0[1], P1[0], P1[1], y0, Math.min(hb, Hm), MAT.block, '#ffffff');
     muro(P0[0], P0[1], P1[0], P1[1], Math.max(y0, hb), Hm, MAT.panel, '#ffffff', 1);
   };
+  // 21-dic · muro debajo de un hueco elevado (cortina del puente P6-7 que llega a 4.5 m): block abajo y lámina hasta y1
+  const bajo = (P0, P1, y1) => { muro(P0[0], P0[1], P1[0], P1[1], 0, Math.min(hb, y1), MAT.block, '#ffffff'); if (y1 > hb) muro(P0[0], P0[1], P1[0], P1[1], hb, y1, MAT.panel, '#ffffff', 1); };
   let conCol = [], andenesH = andenes || [];      // tramos y sus huecos (columnas automáticas); andenes que abren hueco
   const levantar = (a, b, Hm, extra, adentro) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .01) return;
     const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
     const huecos = [];
-    for (const an of andenesH) { const s = sobreTramo(an.x, an.z, a, b); if (s && s.d <= TOL_ANDEN) { const D = HUECO[kDe(an)]; huecos.push({ c:s.t, w:an.ancho || D.w, h:an.alto || D.h }); } }
-    for (const h of extra || []) huecos.push({ c:+h.centro || 0, w:+h.ancho || 1, h:+h.alto || 2.4 });
+    for (const an of andenesH) { const s = sobreTramo(an.x, an.z, a, b); if (s && s.d <= TOL_ANDEN) { const D = HUECO[kDe(an)]; huecos.push({ c:s.t, w:an.ancho || D.w, h:an.alto || D.h, e:Math.max(0, +an.y || 0) }); } }
+    for (const h of extra || []) huecos.push({ c:+h.centro || 0, w:+h.ancho || 1, h:+h.alto || 2.4, e:Math.max(0, +h.y || 0) });
     // tramos sólidos y dinteles, en orden a lo largo del muro
-    const hs = huecos.map(h => ({ s0:Math.max(0, h.c - h.w / 2), s1:Math.min(len, h.c + h.w / 2), h:Math.min(h.h, Hm) })).filter(h => h.s1 > h.s0).sort((p, q) => p.s0 - q.s0);
+    const hs = huecos.map(h => ({ s0:Math.max(0, h.c - h.w / 2), s1:Math.min(len, h.c + h.w / 2), e:Math.min(h.e || 0, Hm), h:Math.min((h.e || 0) + h.h, Hm) })).filter(h => h.s1 > h.s0).sort((p, q) => p.s0 - q.s0);
     const P = s => [a[0] + ux * s, a[1] + uz * s];
     conCol.push({ a, ux, uz, len, hs, adentro, Hm });
     // F7: el mismo tramo con los mismos huecos reusa sus piezas
@@ -119,7 +121,7 @@ export function armarNave(ctx, nave, andenes = []){
     if (ya && ya.fh === fh) { piezasGeo.push(...ya.piezas); return; }
     const n0 = porGeo ? piezasGeo.length : 0;
     let s = 0;
-    for (const h of hs) { if (h.s0 > s) franja(P(s), P(h.s0), 0, Hm); const i0 = Math.max(s, h.s0); if (h.s1 > i0) franja(P(i0), P(h.s1), h.h, Hm); s = Math.max(s, h.s1); }
+    for (const h of hs) { if (h.s0 > s) franja(P(s), P(h.s0), 0, Hm); const i0 = Math.max(s, h.s0); if (h.s1 > i0) { if (h.e > .01) bajo(P(i0), P(h.s1), h.e); franja(P(i0), P(h.s1), h.h, Hm); } s = Math.max(s, h.s1); }
     if (s < len) franja(P(s), P(len), 0, Hm);
     if (porGeo) cacheTramo.set(k, { fh, piezas:piezasGeo.slice(n0) });
   };
@@ -316,7 +318,7 @@ export function armarNave(ctx, nave, andenes = []){
   for (const a of andenes || []) if (a.trailer && kDe(a) === 'dock' && a.id && !ctx.trailers.has(a.id)) ctx.trailers.set(a.id, armarTrailer(a.rot == null ? { ...a, rot:rotDeMuro(nave, +a.x || 0, +a.z || 0) ?? 0 } : a, root));
   // Pendientes F3 (pedido de Editor F4): un andén o puerta agregado, movido o quitado desde el escenario abre (o cierra) su hueco.
   // Se vuelven a levantar solo los muros de la nave (bajos y altos); columnas, cerca y muros interiores no cambian.
-  const firmaH = L => JSON.stringify((L || []).map(a => [r3(+a.x || 0), r3(+a.z || 0), kDe(a), +a.ancho || 0, +a.alto || 0]).sort());
+  const firmaH = L => JSON.stringify((L || []).map(a => [r3(+a.x || 0), r3(+a.z || 0), kDe(a), +a.ancho || 0, +a.alto || 0, +a.y || 0]).sort());
   let firma = firmaH(andenesH);
   // Revisión F4 (pendiente 2): un andén o puerta nuevo (o movido) puede dejar una columna dentro de su hueco: se oculta mientras
   // el hueco exista y vuelve a aparecer al quitarlo (no cambia planta.nave.columnas; solo se dibuja o no)
@@ -403,7 +405,7 @@ export function armarAnden(ctx, a){
   }
   todas.forEach(m => { m.receiveShadows = true; m.metadata = { oid:id }; m.isPickable = true; if (m.material && !m.material.disableLighting) ctx.sg.addShadowCaster(m); });
   if (a.rot == null && ctx.naveJSON) { const r = rotDeMuro(ctx.naveJSON, +a.x || 0, +a.z || 0); if (r != null) a = { ...a, rot:r, _rotDeducido:true }; }
-  node.position.set(+a.x || 0, 0, +a.z || 0); node.rotationQuaternion = B.Quaternion.FromEulerAngles(0, +a.rot || 0, 0);
+  node.position.set(+a.x || 0, Math.max(0, +a.y || 0), +a.z || 0); node.rotationQuaternion = B.Quaternion.FromEulerAngles(0, +a.rot || 0, 0);
 
   const abierto0 = Math.min(1, Math.max(0, +a.abierto || 0));
   const A = { id, tipo:'anden', k, n:a.n || (k === 'pdoor' ? 'Puerta peatonal' : k === 'door' ? 'Cortina' : 'Andén'), capa:'arq', node, meshes:todas, fijo:true, fijoMsg:k === 'pdoor' ? 'La puerta es parte del muro: ábrela o ciérrala desde su tarjeta' : 'El andén es parte del muro: abre o cierra la cortina desde el panel',

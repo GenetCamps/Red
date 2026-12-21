@@ -130,7 +130,7 @@ export function crearUI(G, opts = {}){
       h('dl', { class:'rd-atajos' }, ...fila([`1–${n}`], 'Ir a una vista guardada'), ...fila(['H'], 'Vista limpia: oculta paneles y etiquetas'), ...fila(['Espacio'], 'Pausar o seguir la simulación'),
         ...fila(['Ctrl', 'K'], 'Buscar runners, equipos, zonas, números de parte o ubicaciones'), ...fila(['Esc'], 'Cerrar ventanas'), ...fila(['M'], 'Medir distancias'), ...fila(['F'], 'Enfocar lo seleccionado (o doble clic)')),
       h('div', { class:'rd-sec', style:{ marginTop:'16px' } }, 'En el Editor de layout'),
-      h('dl', { class:'rd-atajos' }, ...fila(['V'], 'Mover'), ...fila(['G'], 'Girar'), ...fila(['A'], 'Agregar del catálogo'), ...fila(['P'], 'Pintar piso'),
+      h('dl', { class:'rd-atajos' }, ...fila(['V'], 'Mover'), ...fila(['G'], 'Girar'), ...fila(['A'], 'Agregar del catálogo'), ...fila(['P'], 'Pintar piso'), ...fila(['W'], 'Muro'), ...fila(['D'], 'Puerta'), ...fila(['C'], 'Cortina'), ...fila(['O'], 'Lazo para seleccionar'), ...fila(['B'], 'Borrar'), ...fila(['T'], 'Vista de plano (desde arriba)'),
         ...fila(['R'], 'Girar 90° (Shift: 15°)'), ...fila(['Ctrl', 'Z'], 'Deshacer'), ...fila(['Ctrl', 'Y'], 'Rehacer')),
       h('div', { class:'rd-sec', style:{ marginTop:'16px' } }, 'Cámara'),
       h('p', { class:'rd-nota', style:{ marginTop:0 } }, 'Arrastra para girar. Clic derecho o Ctrl + arrastrar para desplazarte. La rueda acerca y aleja. En el celular: un dedo gira, dos dedos acercan.'),

@@ -61,6 +61,7 @@ export function crearPisoEsc(G, E, X){
       if (!r.length && s.mk?.add) s.mk.add = s.mk.add.filter(m => m.cam !== x.id); }
     sf.add = nuevas;
   }
+  PE.recortar = recortarCon;
   const ponerFranjas = (s, id, eje, an) => { const mk = asegurar(s, 'mk'); mk.add = mk.add.filter(m => m.cam !== id);
     for (const d of [an / 2 - .1, -(an / 2 - .1)]) mk.add.push({ id:uid('m'), t:'franja', c:'amarillo', w:.1, pts:paralela(eje, d).map(p => [r3(p[0]), r3(p[1])]), cam:id }); };
   const tieneFranjas = (s, id) => (s.mk?.add || []).some(m => m.cam === id);
@@ -86,9 +87,10 @@ export function crearPisoEsc(G, E, X){
   const matV = new B.StandardMaterial('edPisoV', scene); matV.emissiveColor = CY; matV.disableLighting = true;
   const matS = new B.StandardMaterial('edPisoS', scene); matS.emissiveColor = new B.Color3(.88, .15, .18); matS.disableLighting = true;
   const matM = new B.StandardMaterial('edPisoM', scene); matM.emissiveColor = new B.Color3(.6, .9, 1); matM.disableLighting = true; matM.alpha = .7;
+  const yP = q => +G.alturaPiso?.(q[0], q[1]) || 0;      // piso elevado (Nave 7 de P6-7)
   let partes = [];
   const parte = (m, meta, mat) => { if (mat) m.material = mat; m.isPickable = !!meta; m.renderingGroupId = 1; m.metadata = { edMarco:true, ...(meta ? { edPiso:meta } : {}) }; partes.push(m); return m; };
-  const lineas = (P, cerrar, dash) => { if (P.length < 2) return; const L = P.map(q => new B.Vector3(q[0], .07, q[1])); if (cerrar && P.length > 2) L.push(L[0].clone());
+  const lineas = (P, cerrar, dash) => { if (P.length < 2) return; const L = P.map(q => new B.Vector3(q[0], yP(q) + .07, q[1])); if (cerrar && P.length > 2) L.push(L[0].clone());
     const l = dash ? B.MeshBuilder.CreateDashedLines('edPisoP', { points:L, dashSize:2, gapSize:1, dashNb:Math.max(8, Math.round(largo(P, cerrar) * 3)) }, scene) : B.MeshBuilder.CreateLines('edPisoL', { points:L }, scene);
     l.color = CY; parte(l, null, null); };
   function dibujar(){
@@ -96,16 +98,16 @@ export function crearPisoEsc(G, E, X){
     const r = S.sel && buscar(S.sel);
     if (r) { const it = S.cuerpo?.pts ? { ...r.it, pts:S.cuerpo.pts } : r.it, c = cerrada(it); lineas(it.pts, c, false);
       const tam = Math.max(.3, Math.min(.6, Math.sqrt(area(it.pts) || 1) * .05));
-      it.pts.forEach((q, i) => { const b = B.MeshBuilder.CreateSphere('edPisoV', { diameter:tam, segments:10 }, scene); b.position.set(q[0], .12, q[1]); parte(b, { i }, i === S.vsel ? matS : matV); });
+      it.pts.forEach((q, i) => { const b = B.MeshBuilder.CreateSphere('edPisoV', { diameter:tam, segments:10 }, scene); b.position.set(q[0], yP(q) + .12, q[1]); parte(b, { i }, i === S.vsel ? matS : matV); });
       if (it.t !== 'cruce' && it.t !== 'esq') { const n = it.pts.length; for (let i = 0; i < (c ? n : n - 1); i++) { const a = it.pts[i], d = it.pts[(i + 1) % n];
-        if (Math.hypot(d[0] - a[0], d[1] - a[1]) < .8) continue; const b = B.MeshBuilder.CreateBox('edPisoM', { size:tam * .6 }, scene); b.position.set((a[0] + d[0]) / 2, .1, (a[1] + d[1]) / 2); b.rotation.y = Math.PI / 4; parte(b, { mid:i + 1 }, matM); } } }
+        if (Math.hypot(d[0] - a[0], d[1] - a[1]) < .8) continue; const b = B.MeshBuilder.CreateBox('edPisoM', { size:tam * .6 }, scene); b.position.set((a[0] + d[0]) / 2, yP(a) + .1, (a[1] + d[1]) / 2); b.rotation.y = Math.PI / 4; parte(b, { mid:i + 1 }, matM); } } }
     // vista previa de lo que se dibuja
     const P = S.pts, cur = S.cursor;
     quitarLargo();
     if (P.length && cur) { const f = S.forma; if (f === 'rect' || f === 'esq') lineas(rectDe(P[0], cur), true, true);
       else if (f === 'camino') { const Q = [...P, cur]; lineas(caminoPoly(Q, S.an), true, true); lineas(Q, false, false); largoEtq(P[P.length - 1], cur, Q); }
       else lineas([...P, cur], f === 'poly' || f === 'zona', true); }
-    if (P.length) P.forEach(q => { const b = B.MeshBuilder.CreateSphere('edPisoP', { diameter:.26, segments:8 }, scene); b.position.set(q[0], .1, q[1]); parte(b, null, matV); });
+    if (P.length) P.forEach(q => { const b = B.MeshBuilder.CreateSphere('edPisoP', { diameter:.26, segments:8 }, scene); b.position.set(q[0], yP(q) + .1, q[1]); parte(b, null, matV); });
   }
   PE.dibujar = dibujar;
   let etq = null;

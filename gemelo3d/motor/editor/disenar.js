@@ -29,6 +29,10 @@ export function crearDisenar(G, E, LY, X){
   const lista = () => LY.scn()?.dz || [];
   // otro muro (no barandal ni malla) que termina en p: el muro se alarga medio grueso ahí para que la esquina cierre limpia
   const unidoEn = (p, salvo) => lista().some(x => x.k === 'muro' && x.id !== salvo && x.t !== 'barandal' && x.t !== 'malla' && [x.a, x.b].some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < .02));
+  // 21-dic: lo dibujado va sobre el piso de su punto (Nave 7 de P6-7 a 4.5 m); antes quedaba a nivel 0, debajo del piso elevado
+  const yPiso = q => (G.altura?.activo && q && +G.alturaPiso?.(q[0], q[1])) || 0;
+  const medio = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const yDe = d => yPiso(d.k === 'muro' ? medio(d.a, d.b) : d.k === 'zona' ? medio(d.p[0], d.p[1]) : d.k === 'flecha' ? d.pts?.[0] : d.p);
   const esFl = d => d.k === 'flecha' || d.k === 'numero';
   const altoNave = () => Math.round((+G.ctx?.altoNave || +G.planta?.nave?.alto || 9.2) * 10) / 10;
   const mats = new Map();
@@ -49,16 +53,16 @@ export function crearDisenar(G, E, LY, X){
 
   /* ---------- dibujo de cada elemento ---------- */
   function armar(d){
-    const g = new B.TransformNode('dz_' + d.id, scene); g.metadata = { dz:d.id };
+    const g = new B.TransformNode('dz_' + d.id, scene); g.metadata = { dz:d.id }; const yB = yDe(d); g.position.y = yB;
     if (d.k === 'muro') { const T = MUROS[d.t] || MUROS.block, dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz); if (L < .05) return g;
       const ang = -Math.atan2(dz, dx), ux = dx / L, uz = dz / L, h = +d.h || 3;
       // puertas sobre el muro (hueco con dintel) y esquinas limpias: el muro se alarga medio grueso donde se une con otro
-      const hs = huecosEn(G, d.a, d.b), delgado = d.t === 'barandal' || d.t === 'malla';
+      const hs = huecosEn(G, d.a, d.b, yB), delgado = d.t === 'barandal' || d.t === 'malla';
       const e0 = !delgado && unidoEn(d.a, d.id) ? T.w / 2 : 0, e1 = !delgado && unidoEn(d.b, d.id) ? T.w / 2 : 0;
       const P = s => [d.a[0] + ux * s, d.a[1] + uz * s];
       const pieza = (nom, t, y0, y1, w, m) => { const c = P((t.s0 + t.s1) / 2); return caja(nom, g, c[0], y0, c[1], t.s1 - t.s0, y1 - y0, w, ang, m); };
       const postes = (t, paso, nom, w, alto, m) => { const n = Math.max(1, Math.round((t.s1 - t.s0) / paso)); for (let i = 0; i <= n; i++) { const q = P(t.s0 + (t.s1 - t.s0) * i / n); caja(nom, g, q[0], 0, q[1], w, alto, w, 0, m); } };
-      const TR = tramos(L, hs, h, e0, e1), solidos = TR.filter(t => t.y0 === 0);
+      const TR = tramos(L, hs, h, e0, e1), solidos = TR.filter(t => t.y0 === 0 && t.y1 >= h - .001);
       if (d.t === 'barandal') { const pm = mat(d.c || T.c, { m:.3, r:.45 });
         for (const t of solidos) { postes(t, 1.5, 'dzPoste', .07, h, pm); pieza('dzRiel', t, h - .05, h, .06, pm); pieza('dzRiel', t, h * .5, h * .5 + .04, .05, pm); pieza('dzZoclo', t, 0, .12, .02, pm); }
         return g; }
@@ -112,14 +116,14 @@ export function crearDisenar(G, E, LY, X){
     const d = lista().find(x => x.id === S.sel); if (!d) return;
     const n = [...raiz.getChildren(), ...flujo.getChildren()].find(c => c.metadata?.dz === d.id); if (!n) return;
     let bb = n.getHierarchyBoundingVectors(true); if (!isFinite(bb.min.x)) return;
-    if (d.k === 'numero') bb = { min:new B.Vector3(d.p[0] - .3, 1.45, d.p[1] - .3), max:new B.Vector3(d.p[0] + .3, 2.05, d.p[1] + .3) };
+    if (d.k === 'numero') bb = { min:new B.Vector3(d.p[0] - .3, yDe(d) + 1.45, d.p[1] - .3), max:new B.Vector3(d.p[0] + .3, yDe(d) + 2.05, d.p[1] + .3) };
     const box = B.MeshBuilder.CreateBox('dzSelB', { width:bb.max.x - bb.min.x + .16, height:bb.max.y - bb.min.y + .16, depth:bb.max.z - bb.min.z + .16 }, scene);
     box.position = bb.min.add(bb.max).scale(.5); box.isPickable = false; box.visibility = 0; box.showBoundingBox = false;
     const ls = B.MeshBuilder.CreateLineSystem('dzSel', { lines:(() => { const a = bb.min.subtract(new B.Vector3(.08, .08, .08)), b = bb.max.add(new B.Vector3(.08, .08, .08)), V = (x, y, z) => new B.Vector3(x, y, z);
       return [[V(a.x, a.y, a.z), V(b.x, a.y, a.z), V(b.x, a.y, b.z), V(a.x, a.y, b.z), V(a.x, a.y, a.z)], [V(a.x, b.y, a.z), V(b.x, b.y, a.z), V(b.x, b.y, b.z), V(a.x, b.y, b.z), V(a.x, b.y, a.z)], [V(a.x, a.y, a.z), V(a.x, b.y, a.z)], [V(b.x, a.y, a.z), V(b.x, b.y, a.z)], [V(b.x, a.y, b.z), V(b.x, b.y, b.z)], [V(a.x, a.y, b.z), V(a.x, b.y, b.z)]]; })() }, scene);
     ls.color = B.Color3.FromHexString('#48c2ff'); ls.isPickable = false; ls.renderingGroupId = 1; ls.parent = selN; box.parent = selN;
     // F4: vértices que se arrastran (muro: extremos; zona: esquinas; flecha: puntos)
-    if (E.tool === 'disenar' && S.tool === 'sel') vertices(d).forEach(([x, z], i) => { const v = B.MeshBuilder.CreateSphere('dzV', { diameter:.36, segments:10 }, scene); v.position.set(x, .25, z);
+    if (E.tool === 'disenar' && S.tool === 'sel') vertices(d).forEach(([x, z], i) => { const v = B.MeshBuilder.CreateSphere('dzV', { diameter:.36, segments:10 }, scene); v.position.set(x, yDe(d) + .25, z);
       v.material = vmat(); v.renderingGroupId = 1; v.isPickable = true; v.metadata = { edMarco:true, dzV:i }; v.parent = selN; });
   }
   const vmat = () => { let m = mats.get('vert'); if (!m) { m = new B.StandardMaterial('dzVert', scene); m.emissiveColor = B.Color3.FromHexString('#48c2ff'); m.disableLighting = true; mats.set('vert', m); } return m; };
@@ -136,12 +140,13 @@ export function crearDisenar(G, E, LY, X){
   const pm = () => { const m = mats.get('prev') || new B.StandardMaterial('dzPrev', scene); m.emissiveColor = B.Color3.FromHexString('#48c2ff'); m.disableLighting = true; m.alpha = .45; mats.set('prev', m); return m; };
   let etq = null;
   const etiquetaLargo = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05 || !E.etiqueta) { quitarLargo(); return; }
-    const pos = new B.Vector3((a[0] + b[0]) / 2, (S.tool === 'muro' ? S.h : 1) + .4, (a[1] + b[1]) / 2), txt = L.toFixed(2) + ' m';
+    const pos = new B.Vector3((a[0] + b[0]) / 2, (S.tool === 'muro' ? S.h : 1) + .4 + prevN.position.y, (a[1] + b[1]) / 2), txt = L.toFixed(2) + ' m';
     if (!etq) etq = E.etiqueta(txt, pos); else { etq.el.textContent = txt; etq.pos = pos; } };
   const quitarLargo = () => { if (etq) { E.quitarEtq?.(etq); etq = null; } };
   function previa(){
     prevN.getChildren().slice().forEach(c => c.dispose()); quitarLargo();
     const g = S.cursor; if (E.tool !== 'disenar' || !g) return; const p = [snap(g[0]), snap(g[1])];
+    prevN.position.y = yPiso(p);
     const dot = B.MeshBuilder.CreateCylinder('dzDot', { diameter:.24, height:.02, tessellation:16 }, scene); dot.position.set(p[0], .05, p[1]); dot.material = pm(); dot.parent = prevN; dot.isPickable = false;
     if (S.tool === 'muro' && S.pts.length) { const a = S.pts[S.pts.length - 1], b = ang(a, p), L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .05) { caja('dzPrevM', prevN, (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, L, S.h, (MUROS[S.wt] || MUROS.block).w, -Math.atan2(b[1] - a[1], b[0] - a[0]), pm()); etiquetaLargo(a, b); }
       // el trazo se puede cerrar en su primer punto
@@ -323,6 +328,7 @@ export function crearDisenar(G, E, LY, X){
   try { MI = crearMurosInt(G, E, LY); } catch (e) { console.warn('[editor] muros del plano', e); }
   MI = MI || { pick:() => null, sel(){}, down:() => false, move:() => false, up:() => false, borrar:() => false, esc:() => false, tarjeta:() => '', clic:() => false, cambio:() => false, resumen:() => '', actual:null };
   G.bus.on('mi:cambio', () => pintar());
+  { let t = 0; G.bus.on('piso:altura', () => { clearTimeout(t); t = setTimeout(construir, 0); }); }      // cambió la altura del piso (puentes, desnivel)
   construir();
   return { panel, construir, lista, estado:S, flujo, get mi(){ return MI; } };
 }

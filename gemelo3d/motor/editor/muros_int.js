@@ -60,9 +60,9 @@ export function crearMurosInt(G, E, LY){
     const a = w.de, b = w.a, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < .05) return;
     const ang = Math.atan2(dx, dz), ux = dx / L, uz = dz / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, y = yD(mx, mz), h = w.alto;
     const meter = m => { m.isPickable = false; m.receiveShadows = true; try { sg()?.addShadowCaster(m); } catch (e) { /* sin sombra */ } return m; };
-    const P = s => [a[0] + ux * s, a[1] + uz * s], TR = tramos(L, huecosEn(G, a, b), h);
+    const P = s => [a[0] + ux * s, a[1] + uz * s], TR = tramos(L, huecosEn(G, a, b, y), h);
     if (w.t === 'barandal') { const pm = MAT.satin;
-      for (const t of TR) { if (t.y0 > 0) continue; const c = P((t.s0 + t.s1) / 2), len = t.s1 - t.s0, n = Math.max(1, Math.round(len / 1.5));
+      for (const t of TR) { if (t.y0 > 0 || t.y1 < h - .001) continue; const c = P((t.s0 + t.s1) / 2), len = t.s1 - t.s0, n = Math.max(1, Math.round(len / 1.5));
         meter(caja(g, pm, '#f2c200', c[0], y + h - .025, c[1], .05, .05, len, ang)); meter(caja(g, pm, '#f2c200', c[0], y + h * .5 - .025, c[1], .05, .05, len, ang));
         for (let k = 0; k <= n; k++) { const q = P(t.s0 + len * k / n); meter(caja(g, pm, '#f2c200', q[0], y, q[1], .06, h, .06)); } }
       return; }

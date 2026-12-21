@@ -19,10 +19,12 @@ import { crearPersonasEd } from './personas_ed.js';
 import { crearPisoEsc } from './piso_esc.js';
 import { crearMiniaturas } from './miniaturas.js';
 import { crearBorrador } from './borrador.js';
+import { crearPlano } from './plano.js';
+import { crearPlantillas } from './plantillas.js';
 import { motivo } from '../ui/util.js';
 
 export const IMANES = [0, .05, .1, .5, 1];
-export const HERRAMIENTAS = ['sel', 'girar', 'agregar', 'pintar', 'medir', '5s', 'disenar', 'escena', 'pisoesc', 'puerta', 'recorrido', 'borrar', 'lazo'];
+export const HERRAMIENTAS = ['sel', 'girar', 'agregar', 'pintar', 'medir', '5s', 'disenar', 'escena', 'pisoesc', 'puerta', 'recorrido', 'borrar', 'lazo', 'plantilla'];
 const PILA_MAX = 120;                 // pasos de deshacer que se guardan
 const TIPOS_SIN_MOVER = { tarima:'Las tarimas las mueve el montacargas: usa los botones de su tarjeta' };
 
@@ -620,6 +622,7 @@ export function crearEditor(G){
     else if (k === 'l') bus.emit('editor:tab', { tab:'seleccion' });
     else if (k === 'b' && E.herr.borrar) E.setTool(E.tool === 'borrar' ? 'sel' : 'borrar');
     else if (k === 'o' && E.herr.lazo) E.setTool(E.tool === 'lazo' ? 'sel' : 'lazo');
+    else if (k === 't' && E.plano) E.plano.alternar();
     else if (k === 'a' && E.agregar === null && E.tool !== 'agregar') bus.emit('editor:catalogo', {});   // la interfaz abre el catálogo
   });
 
@@ -652,6 +655,8 @@ export function crearEditor(G){
   E.pisoEsc = paso('piso del escenario', () => crearPisoEsc(G, E, X));
   E.miniaturas = paso('miniaturas', () => crearMiniaturas(G, E, X));
   E.borrador = paso('borrador', () => crearBorrador(G, E));     // revisión 21-dic: pincel y lazo para borrar, lazo para seleccionar
+  E.plano = paso('plano', () => crearPlano(G, E));              // 21-dic: vista desde arriba con cuadrícula (T)
+  E.plantillas = paso('plantillas', () => crearPlantillas(G, E, X));   // 21-dic: grupos guardados para otras plantas
   // integración F3: «Regresar layout al plano» desde la pestaña Escenario de Ingeniería (con aviso y Deshacer)
   E.regresarAlPlano = () => { const antes = E.layout?.regresarTodo?.(); if (antes) E.avisar('Layout regresado al plano', false, () => E.layout.volver(antes)); return antes; };
   bus.on('vista', () => marcoExtras());

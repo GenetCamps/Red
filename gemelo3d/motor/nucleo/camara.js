@@ -179,8 +179,9 @@ export function crearCamara(G){
   const OR = { giroX:.0055, giroY:.0045, paneo:.0013, rueda:1.0013, suave:.0008,
     sigX:.006, sigY:.005, sigRueda:1.0012, sigRmin:4, sigRmax:80, sigBmin:.25, sigBmax:1.5 };
   const P = { a:0, b:0, r:0, t:new B.Vector3() };            // pendiente: alpha, beta, radio y centro
-  C.clasica = OR; C.pendiente = P;
+  C.clasica = OR; C.pendiente = P; C.plano = false;          // plano: vista ortogonal del editor (editor/plano.js); arrastrar desplaza
   function quieto(){ P.a = P.b = P.r = 0; P.t.set(0, 0, 0); }
+  C.detener = () => quieto();
   // la entrada de puntero de Babylon solo en Caminar y Volar (mirar alrededor); en Órbita y Seguir manda la de aquí
   const PB = cam.inputs.attached.pointers; let pbOn = true;
   cam.inputs.removeByType('ArcRotateCameraMouseWheelInput');           // la rueda es la de abajo (acercar al cursor)
@@ -199,7 +200,8 @@ export function crearCamara(G){
   // panOrbit del gemelo anterior: derecha de la pantalla y «hacia la cámara» sobre el piso; s = radio · .0013 m por px
   function panear(dx, dy){
     if (C.modo !== 'orbita') return;
-    const s = cam.radius * OR.paneo, a = cam.alpha, rx = Math.sin(a), rz = -Math.cos(a), fx = Math.cos(a), fz = Math.sin(a);
+    // en la vista de plano el piso sigue exactamente al puntero (caja ortogonal: alto = 2 · radio · tan(fov / 2))
+    const s = C.plano ? 2 * cam.radius * Math.tan((cam.fov || .8) / 2) / Math.max(1, canvas.clientHeight) : cam.radius * OR.paneo, a = cam.alpha, rx = Math.sin(a), rz = -Math.cos(a), fx = Math.cos(a), fz = Math.sin(a);
     P.t.x += -dx * s * rx - dy * s * fx; P.t.z += -dx * s * rz - dy * s * fz;
   }
   function acercar(f, cx, cy){
@@ -247,7 +249,7 @@ export function crearCamara(G){
       if (!pinza) { pinza = dosDedos(); return; }
       const n = dosDedos(); acercar(pinza.d / n.d); panear(n.cx - pinza.cx, n.cy - pinza.cy); pinza = n; return;
     }
-    if (C.modo === 'orbita' && (arr.btn === 1 || arr.btn === 2 || arr.shift)) panear(dx, dy); else girar(dx, dy);
+    if (C.modo === 'orbita' && (C.plano || arr.btn === 1 || arr.btn === 2 || arr.shift)) panear(dx, dy); else girar(dx, dy);
   });
   const soltar = e => { if (!ptrs.delete(e.pointerId)) return; try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     pinza = ptrs.size >= 2 ? dosDedos() : null; if (!ptrs.size) arr = null; };

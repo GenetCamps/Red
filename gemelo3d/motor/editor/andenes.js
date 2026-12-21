@@ -1,6 +1,7 @@
 // Editor F4 · andenes, cortinas y puertas sobre el muro. Se guardan en el escenario (solo Babylon; el gemelo actual
 // guarda el escenario completo y conserva esta llave sin usarla):
-//   SCN.an = { add:[{ id, k, n, x, z, rot, ancho, alto, abierto?, semaforo?, sello?, nivelador?, trailer? }],
+//   SCN.an = { add:[{ id, k, n, x, z, rot, ancho, alto, y?, abierto?, semaforo?, sello?, nivelador?, trailer? }],
+//   y (21-dic): elevación de la puerta sobre el piso de su punto, en m (cortina del puente P6-7 a 4.5 m); sin y = al piso.
 //              mod:{ <id del plano>:{ x?, z?, rot?, ancho?, alto?, k?, abierto?, semaforo?, … } }, del:[<id del plano>] }
 // k: 'dock' (andén con cortina), 'door' (cortina enrollable sin andén), 'pdoor' (puerta peatonal).
 // Se colocan pegados al muro más cercano (nave, muros interiores y muros de Diseñar) y se arrastran a lo largo de él.
@@ -9,8 +10,9 @@ import { esc } from '../ui/util.js';
 
 export const K_ANDEN = { dock:'Andén con cortina', door:'Cortina enrollable', pdoor:'Puerta peatonal' };
 const HUECO = { dock:{ w:3.4, h:3.8 }, door:{ w:3.6, h:4.2 }, pdoor:{ w:1.0, h:2.2 } };
-const GEO = ['k', 'n', 'x', 'z', 'rot', 'ancho', 'alto'], DEF = { abierto:0, semaforo:true, sello:true, nivelador:true, trailer:false };
+const GEO = ['k', 'n', 'x', 'z', 'rot', 'ancho', 'alto', 'y'], DEF = { abierto:0, semaforo:true, sello:true, nivelador:true, trailer:false, y:0 };
 const r3 = v => Math.round(v * 1000) / 1000;
+const PASO = /^(puente|plataforma|andador|mezzanine|entrepiso|pasarela)/;   // donde se camina arriba del piso de la nave
 const CORTINA = [[1, 'Abierta'], [.5, 'Media'], [0, 'Cerrada']];
 const OPC = [['semaforo', 'Semáforo rojo / verde'], ['sello', 'Sello de andén'], ['nivelador', 'Nivelador'], ['trailer', 'Tráiler acoplado']];
 
@@ -38,13 +40,13 @@ export function crearAndenes(G, E, X){
     return L;
   }
   // muro más cercano a g (a ≤ 4 m): punto sobre el muro, tangente y giro (su +z local mira hacia afuera)
-  function sobreMuro(g, ancho = 1){
+  function sobreMuro(g, ancho = 1, maxD = 4){
     let mejor = null;
     for (const w of muros()) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz); if (L < ancho * .6) continue;
       let t = ((g[0] - w.a[0]) * dx + (g[1] - w.a[1]) * dz) / L; t = Math.max(ancho / 2, Math.min(L - ancho / 2, t));
       const s = E.iman ? Math.round(t / E.iman) * E.iman : t; t = Math.max(ancho / 2, Math.min(L - ancho / 2, s));
       const q = [w.a[0] + dx * t / L, w.a[1] + dz * t / L], d = Math.hypot(g[0] - q[0], g[1] - q[1]);
-      if (d < 4 && (!mejor || d < mejor.d)) mejor = { d, q, u:[dx / L, dz / L], w }; }
+      if (d < maxD && (!mejor || d < mejor.d)) mejor = { d, q, u:[dx / L, dz / L], w }; }
     if (!mejor) return null;
     let rot = mejor.w.ext ? rotDeMuro(nave, mejor.q[0], mejor.q[1]) : null;
     if (rot == null) { const n = [mejor.q[0] - g[0], mejor.q[1] - g[1]], Ln = Math.hypot(...n); rot = Ln > .05 ? Math.atan2(n[0] / Ln, n[1] / Ln) : Math.atan2(-mejor.u[1], mejor.u[0]); }
@@ -117,11 +119,13 @@ export function crearAndenes(G, E, X){
   AN.setK = (A, k) => { if (!K_ANDEN[k] || k === A.k) return false; const D = HUECO[k];
     return AN.set(A, { k, ancho:D.w, alto:D.h, ...(k === 'dock' ? {} : { trailer:false }) }, `${A.n}: ${K_ANDEN[k].toLowerCase()}`); };
   AN.setCortina = (A, v) => { A.objetivo = v; return AN.set(A, { abierto:v }, `${A.n}: ${(CORTINA.find(c => c[0] === v) || [0, ''])[1].toLowerCase() || 'cortina'}`); };
+  AN.setElev = (A, v) => AN.set(A, { y:Math.max(0, Math.min(20, +(+v).toFixed(2))) }, `Elevación de ${A.n}`);
+  AN.girar = (A, ang) => { const r = yawN(A.node) + ang; return AN.set(A, { rot:r3(Math.atan2(Math.sin(r), Math.cos(r))) }, `${ang > 3 ? 'Voltear' : 'Girar'} ${A.n}`); };
   AN.setOpcion = (A, k, v) => AN.set(A, { [k]:!!v }, `${(OPC.find(o => o[0] === k) || [0, k])[1]} de ${A.n}: ${v ? 'sí' : 'no'}`);
   const nuevoId = () => { let id; do id = 'an' + Math.random().toString(36).slice(2, 8); while (G.OBJ.has(id) || plan.has(id)); return id; };
   const numero = k => { const L = [...plan.values(), ...(anDe()?.add || [])].filter(a => (a.k || 'dock') === k).length + 1; return (k === 'pdoor' ? 'Puerta ' : k === 'door' ? 'Cortina ' : 'Andén ') + L; };
   AN.agregar = (k, pos) => { const D = HUECO[k] || HUECO.dock, id = nuevoId();
-    const c = { id, k, n:numero(k), x:pos.x, z:pos.z, rot:pos.rot, ancho:D.w, alto:D.h, abierto:0, fuente:'manual', ...(k === 'dock' ? { semaforo:true, sello:true, nivelador:true, trailer:false } : {}) };
+    const c = { id, k, n:numero(k), x:pos.x, z:pos.z, rot:pos.rot, ancho:D.w, alto:D.h, ...(pos.y > 0 ? { y:pos.y } : {}), abierto:0, fuente:'manual', ...(k === 'dock' ? { semaforo:true, sello:true, nivelador:true, trailer:false } : {}) };
     return editar(`Agregar ${K_ANDEN[k].toLowerCase()}`, an => { (an.add = an.add || []).push(c); }, id); };
   AN.duplicar = A => {
     if (!E.enEditor()) { toast('Cambia a la vista Editor para duplicar'); return null; }
@@ -157,15 +161,35 @@ export function crearAndenes(G, E, X){
   /* ---------- herramienta Puerta / Cortina: clic junto a un muro ---------- */
   const fantMat = new B.StandardMaterial('edAnFant', scene); fantMat.emissiveColor = new B.Color3(.88, .15, .18); fantMat.disableLighting = true; fantMat.alpha = .4;
   let fant = null;
+  const piso = (x, z) => { try { return +G.alturaPiso?.(x, z) || 0; } catch (e) { return 0; } };
   function fantasma(p){ fant?.dispose(); fant = null; if (!p) return; const D = HUECO[AN.estado.k];
     fant = B.MeshBuilder.CreateBox('edAnFant', { width:D.w, height:D.h, depth:.35 }, scene); fant.material = fantMat; fant.isPickable = false; fant.renderingGroupId = 1;
-    fant.position.set(p.x, D.h / 2, p.z); fant.rotation.y = p.rot; }
+    fant.position.set(p.x, piso(p.x, p.z) + (p.y || 0) + D.h / 2, p.z); fant.rotation.y = p.rot; }
+  // 21-dic · dónde va la puerta: el clic sobre algo elevado y plano (puente, plataforma, mezanine) da su altura; la puerta se pega
+  // al muro más cercano a ese punto (no a su sombra en el piso) y sube a esa altura sobre el piso del muro.
+  // Sin muro a menos de 4 m: queda suelta, de frente a la cámara (se gira o voltea desde su tarjeta).
+  function lugar(g){
+    const D = HUECO[AN.estado.k], DN = G.altura?.desnivel, base = z => DN && z < DN.z ? DN.h : 0;
+    let q = g, yAbs = piso(g[0], g[1]);
+    // solo cuentan pisos de puentes, plataformas y andadores (no techos, ni lo de arriba de una máquina o un rack)
+    const oid = m => { while (m) { if (m.metadata?.oid) return m.metadata.oid; m = m.parent; } return null; };
+    const pi = scene.pick(scene.pointerX, scene.pointerY, m => m.isPickable && m.isEnabled() && m.isVisible !== false && m.getTotalVertices?.() > 0 && !String(m.name).startsWith('ed') && !m.metadata?.edMarco && PASO.test(G.OBJ.get(oid(m))?.tipo || ''));
+    if (pi?.hit && pi.pickedPoint) { const n = pi.getNormal(true, true), P = pi.pickedPoint; q = [P.x, P.z];
+      const pf = piso(q[0], q[1]); yAbs = n && n.y > .7 && P.y > pf + .4 && P.y - base(q[1]) <= 6.5 ? P.y : pf; }
+    // sobre un puente o una plataforma (más alto que el piso de la nave) se pega a la pared hasta a 8 m: el puente P6-7 mide 11 m
+    let p = sobreMuro(q, D.w, yAbs - base(q[1]) > .4 ? 8 : 4), suelta = false;
+    if (!p) { const c = scene.activeCamera?.position; if (!c) return null; suelta = true; p = { x:r3(q[0]), z:r3(q[1]), rot:r3(Math.atan2(c.x - q[0], c.z - q[1])) }; }
+    const y = yAbs == null ? 0 : Math.round(Math.max(0, yAbs - piso(p.x, p.z)) * 100) / 100;
+    return { ...p, y:y > .3 ? y : 0, suelta };
+  }
   E.herramienta('puerta', {
-    move(g){ fantasma(sobreMuro(g, HUECO[AN.estado.k].w)); },
-    down(g){ const p = sobreMuro(g, HUECO[AN.estado.k].w); if (!p) { toast('Haz clic junto a un muro (a menos de 4 m)'); return; } AN.agregar(AN.estado.k, p); fantasma(null); },
+    move(g){ fantasma(lugar(g)); },
+    down(g){ const p = lugar(g); if (!p) return; AN.agregar(AN.estado.k, p); fantasma(null);
+      if (p.suelta) E.avisar?.(`${K_ANDEN[AN.estado.k]} suelta: no hay muro a menos de 4 m · gírala o voltéala desde su tarjeta`, true);
+      else if (p.y) E.avisar?.(`${K_ANDEN[AN.estado.k]} a ${p.y.toFixed(1)} m sobre el piso · la elevación se cambia en su tarjeta`, true); },
     esc(){ return false; },
     salir(){ fantasma(null); },
-    ayuda(){ return `${K_ANDEN[AN.estado.k]}: clic junto a un muro para ponerla · se pega al muro más cercano · después arrástrala con Mover a lo largo del muro · <kbd>Esc</kbd> termina`; },
+    ayuda(){ return `${K_ANDEN[AN.estado.k]}: clic junto a un muro para ponerla (se pega al más cercano) · clic sobre un puente o plataforma junto al muro: sale a esa altura · después arrástrala con Mover a lo largo del muro · <kbd>Esc</kbd> termina`; },
   });
   AN.usar = k => { if (!E.enEditor()) { toast('Cambia a la vista Editor para poner puertas'); return; } AN.estado.k = K_ANDEN[k] ? k : 'dock'; E.setTool('puerta'); G.bus.emit('editor:tab', { tab:'seleccion' }); };
 
@@ -175,10 +199,12 @@ export function crearAndenes(G, E, X){
     const muro = (() => { const q = sobreMuro([A.node.position.x, A.node.position.z], .1); return q ? 'sobre el muro' : 'sin muro cerca'; })();
     return `<div class="rd-sec">Tipo</div><div class="rd-seg rd-ed-seg">${Object.entries(K_ANDEN).map(([v, n]) => `<button type="button" class="rd-btn${v === k ? ' rd-btn--on' : ''}" data-ank="${v}" ${dis}>${esc(n.split(' ')[0])}</button>`).join('')}</div>
       <div class="rd-ed-pos"><label>Ancho (m)<input class="rd-input" type="number" min="0.6" max="12" step="0.05" data-anm="ancho" value="${(+A.ancho || 0).toFixed(2)}" ${dis}></label>
-        <label>Alto (m)<input class="rd-input" type="number" min="0.6" max="12" step="0.05" data-anm="alto" value="${(+A.alto || 0).toFixed(2)}" ${dis}></label></div>
+        <label>Alto (m)<input class="rd-input" type="number" min="0.6" max="12" step="0.05" data-anm="alto" value="${(+A.alto || 0).toFixed(2)}" ${dis}></label>
+        <label title="Altura del piso de la puerta sobre el piso de la nave (p. ej. 4.5 m para la cortina del puente)">Elevación (m)<input class="rd-input" type="number" min="0" max="20" step="0.1" data-anel="1" value="${(+c.y || 0).toFixed(2)}" ${dis}></label></div>
       <p class="rd-nota">${esc(K_ANDEN[k])} · ${muro}${AN.esNuevo(A) ? ' · agregada en este escenario' : ''}. ${ed ? 'Arrástrala para moverla a lo largo del muro.' : ''}</p>
       <div class="rd-sec">${k === 'pdoor' ? 'Puerta' : 'Cortina'}</div><div class="rd-seg rd-ed-seg">${CORTINA.map(([v, n]) => `<button type="button" class="rd-btn${Math.abs(obj - v) < .2 ? ' rd-btn--on' : ''}" data-anc="${v}" ${dis}>${k === 'pdoor' ? (v === 1 ? 'Abierta' : v === 0 ? 'Cerrada' : 'Entreabierta') : n}</button>`).join('')}</div>
       ${k === 'dock' ? `<div class="rd-ed-switches">${OPC.map(([q, n]) => { const on = !!A.opciones?.[q]; return `<button type="button" class="rd-ed-switch" role="switch" aria-checked="${on}" data-ano="${q}" ${dis}><span>${n}</span><i></i></button>`; }).join('')}</div>` : ''}
+      ${ed ? `<div class="rd-ed-acts"><button type="button" class="rd-btn" data-ana="g90" title="Girar 90°">Girar 90°</button><button type="button" class="rd-btn" data-ana="g180" title="Que abra hacia el otro lado del muro">Voltear</button></div>` : ''}
       ${ed ? `<div class="rd-ed-acts"><button type="button" class="rd-btn" data-ana="dup">${k === 'pdoor' ? 'Duplicar puerta' : 'Duplicar andén'}</button><button type="button" class="rd-btn rd-btn--peligro" data-ana="del">Quitar</button></div>` : ''}`;
   };
   AN.cablear = (el, A) => {
@@ -186,7 +212,8 @@ export function crearAndenes(G, E, X){
     el.querySelectorAll('[data-anm]').forEach(i => i.addEventListener('change', () => { const v = parseFloat(i.value); if (isFinite(v)) AN.setMedidas(A, { [i.dataset.anm]:v }); }));
     el.querySelectorAll('[data-anc]').forEach(b => b.onclick = () => AN.setCortina(A, +b.dataset.anc));
     el.querySelectorAll('[data-ano]').forEach(b => b.onclick = () => AN.setOpcion(A, b.dataset.ano, b.getAttribute('aria-checked') !== 'true'));
-    el.querySelectorAll('[data-ana]').forEach(b => b.onclick = () => (b.dataset.ana === 'dup' ? AN.duplicar(A) : AN.borrar(A)));
+    el.querySelectorAll('[data-anel]').forEach(i => i.addEventListener('change', () => { const v = parseFloat(i.value); if (isFinite(v)) AN.setElev(A, v); }));
+    el.querySelectorAll('[data-ana]').forEach(b => b.onclick = () => { const a = b.dataset.ana; if (a === 'dup') AN.duplicar(A); else if (a === 'g90') AN.girar(A, Math.PI / 2); else if (a === 'g180') AN.girar(A, Math.PI); else AN.borrar(A); });
   };
 
   G.bus.on('layout:aplicado', () => { try { aplicar(); } catch (e) { console.warn('[editor] andenes del escenario', e); } });

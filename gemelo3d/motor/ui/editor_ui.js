@@ -7,7 +7,7 @@ const HERR = [
   ['sel', 'V', 'Mover'], ['girar', 'G', 'Girar'], ['agregar', 'A', 'Agregar'],
   ['muro', 'W', 'Muro'], ['puerta:pdoor', 'D', 'Puerta'], ['puerta:dock', 'C', 'Cortina'],
   ['pintar', 'P', 'Piso'], ['medir', 'M', 'Medir'], ['alinear', 'L', 'Alinear'],
-  ['lazo', 'O', 'Lazo'], ['borrar', 'B', 'Borrar'],
+  ['lazo', 'O', 'Lazo'], ['borrar', 'B', 'Borrar'], ['plano', 'T', 'Plano'],
 ];
 const TABS = [['catalogo', 'Catálogo'], ['seleccion', 'Selección'], ['piso', 'Piso'], ['5s', '5S'], ['disenar', 'Diseñar'], ['cambios', 'Cambios']];
 const IMAN = [[0, 'Libre'], [0.05, '5 cm'], [0.1, '10 cm'], [0.5, '50 cm'], [1, '1 m']];
@@ -25,6 +25,7 @@ export function montarEditor(U, raiz){
   }
   function usar(t){
     if (!E()) return U.toast('El editor todavía se está cargando');
+    if (t === 'plano') { E().plano?.alternar(); pintarRiel(); return; }        // vista desde arriba: no cambia la herramienta
     if (t === 'muro') { E().disenarCon?.('muro'); abrir('disenar'); pintarRiel(); return; }
     // F4: D puerta peatonal, C andén con cortina; L abre Selección (alinear y distribuir varios); P es el piso del escenario
     if (t.startsWith('puerta:')) { const k = t.slice(7); if (E().tool === 'puerta' && E().andenes?.estado.k === k) E().setTool('sel'); else E().andenes?.usar(k); pintarRiel(); return; }
@@ -39,7 +40,7 @@ export function montarEditor(U, raiz){
     const t = E()?.tool, muro = t === 'disenar' && E()?.disenar?.estado?.tool === 'muro';
     const k = E()?.andenes?.estado?.k;
     riel.querySelectorAll('[data-tool]').forEach(b => { const d = b.dataset.tool; if (!d) return;
-      b.setAttribute('aria-pressed', String(d === 'muro' ? muro : d.startsWith('puerta:') ? (t === 'puerta' && k === d.slice(7)) : d === 'pintar' ? (t === 'pintar' || t === 'pisoesc') : d === 'alinear' ? false : d === t)); });
+      b.setAttribute('aria-pressed', String(d === 'plano' ? !!E()?.plano?.on : d === 'muro' ? muro : d.startsWith('puerta:') ? (t === 'puerta' && k === d.slice(7)) : d === 'pintar' ? (t === 'pintar' || t === 'pisoesc') : d === 'alinear' ? false : d === t)); });
   }
 
   // ---------------------------------------------------------------- panel con pestañas
@@ -137,6 +138,7 @@ export function montarEditor(U, raiz){
 
   G.bus.on('cambio', () => { pintarHd(); });
   for (const ev of ['esc:guardado', 'esc:cargado', 'esc:lista', 'layout:aplicado']) G.bus.on(ev, () => { firmaHd = ''; pintarHd(); });
+  G.bus.on('editor:plano', pintarRiel);
   G.bus.on('editor:tab', ({ tab:k }) => { if (G.vista === 'editor' && TABS.some(t => t[0] === k)) abrir(k); });
   // solo lectura: si algo intenta abrir el editor, regresa a Operación
   const ro = () => !!(G.acceso ? G.acceso.ro : window.RD_RO);

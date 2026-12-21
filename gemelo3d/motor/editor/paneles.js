@@ -59,6 +59,7 @@ export function instalarPaneles(E, G, X){
     for (const p of prototipos()) L.push({ key:p.key, n:p.n, grp:p.grp, t:p.t, item:{ key:p.key, obj:p.obj, n:p.n }, nota:p.cuenta > 1 ? `${p.cuenta} en la planta` : '' });
     for (const [k, P] of Object.entries(PRM())) { if (P.hide) continue; const mis = k.startsWith('@u_');
       L.push({ key:k, n:P.n, grp:mis ? 'Mis piezas' : 'Medida libre', t:'pieza', item:{ key:k, src:k, prm:{ ...P.def }, n:P.n }, nota:mis && P.by ? 'De ' + P.by : '', editable:true }); }
+    for (const t of E.plantillas?.lista() || []) L.push({ key:'pt:' + t.id, n:t.n, grp:'Plantillas', t:'plantilla', plantilla:t.id, nota:`${f2(t.w)} × ${f2(t.d)} m · ${t.it.length} equipo${t.it.length === 1 ? '' : 's'} · ${E.plantillas.nombrePlanta(t.pl)}` });
     for (const [k, n] of (E.escenaTools || [])) L.push({ key:'sc:' + k, n, grp:'Escena', t:'escena', escena:k, nota:'La ve todo el equipo' });
     for (const [t, T] of Object.entries(TIPOS)) if (!T.oculto && !SIN_CATALOGO.includes(t) && t !== 'anden') L.push({ key:'tipo:' + t, n:T.n || t, grp:'Catálogo general', t, item:{ key:'tipo:' + t, tipo:t, n:T.n || t } });
     return L;
@@ -74,7 +75,7 @@ export function instalarPaneles(E, G, X){
     let L = [];
     function pintar(){
       L = itemsCatalogo(); const rec = recientes().map(k => L.find(i => i.key === k || i.item?.src === k || i.key === 'tipo:' + k)).filter(Boolean);
-      const grupos = [...new Set(L.map(i => i.grp))].sort((a, b) => ['Catálogo general', 'Escena', 'Medida libre', 'Mis piezas', 'Personas'].indexOf(a) - ['Catálogo general', 'Escena', 'Medida libre', 'Mis piezas', 'Personas'].indexOf(b));
+      const grupos = [...new Set(L.map(i => i.grp))].sort((a, b) => ['Catálogo general', 'Escena', 'Medida libre', 'Mis piezas', 'Plantillas', 'Personas'].indexOf(a) - ['Catálogo general', 'Escena', 'Medida libre', 'Mis piezas', 'Plantillas', 'Personas'].indexOf(b));
       const cuenta = g => g === 'Todo' ? L.length : g === 'Recientes' ? rec.length : L.filter(i => i.grp === g).length;
       chips.innerHTML = ['Todo', ...(rec.length ? ['Recientes'] : []), ...grupos].map(g => `<button type="button" class="rd-chip${g === grupo ? ' rd-chip--on' : ''}" data-g="${esc(g)}">${esc(g)} <span>${cuenta(g)}</span></button>`).join('');
       const qq = sinAcentos(q);
@@ -82,26 +83,26 @@ export function instalarPaneles(E, G, X){
       const vis = base.filter(i => !qq || sinAcentos(i.n + ' ' + i.grp + ' ' + i.t).includes(qq)).slice(0, 240);
       grid.innerHTML = vis.length ? vis.map(i => {
         let ico = i.t === 'monito' ? ICONO_MONITO : ''; try { if (!ico && i.t && typeof CAT.iconoDe === 'function') ico = CAT.iconoDe(i.t) || ''; } catch (e) { ico = ''; }
-        const on = i.escena ? (E.tool === 'escena' && E.escena?.estado.tool === i.escena) : (E.tool === 'agregar' && E.agregar && (E.agregar === i.item || E.agregar.key === i.key));
-        return `<button type="button" class="rd-card${on ? ' rd-btn--on' : ''}" aria-pressed="${!!on}" data-key="${esc(i.key)}" title="${i.escena ? 'Poner ' : 'Agregar '}${esc(i.n)}">
-          ${ico || `<span class="rd-ed-ico--vacio" aria-hidden="true">${i.escena ? '✎' : i.t === 'pieza' ? '▣' : ''}</span>`}<b>${esc(i.n)}</b><small>${i.escena ? esc(i.nota) : medidaItem(i)}${i.nota && !i.escena ? ' · ' + esc(i.nota) : ''}</small></button>`; }).join('')
-        : `<p class="rd-nota">${grupo === 'Mis piezas' ? 'Aún no hay piezas guardadas. Usa «✚ Crear pieza».' : 'No encontré nada con ese nombre.'}</p>`;
+        const on = i.plantilla ? (E.tool === 'plantilla' && E.plantillas.estado.id === i.plantilla) : i.escena ? (E.tool === 'escena' && E.escena?.estado.tool === i.escena) : (E.tool === 'agregar' && E.agregar && (E.agregar === i.item || E.agregar.key === i.key));
+        return `<button type="button" class="rd-card${on ? ' rd-btn--on' : ''}" aria-pressed="${!!on}" data-key="${esc(i.key)}" title="${i.escena || i.plantilla ? 'Poner ' : 'Agregar '}${esc(i.n)}">
+          ${ico || `<span class="rd-ed-ico--vacio" aria-hidden="true">${i.plantilla ? '⧉' : i.escena ? '✎' : i.t === 'pieza' ? '▣' : ''}</span>`}<b>${esc(i.n)}</b><small>${i.escena || i.plantilla ? esc(i.nota) : medidaItem(i)}${i.nota && !i.escena && !i.plantilla ? ' · ' + esc(i.nota) : ''}</small></button>`; }).join('')
+        : `<p class="rd-nota">${grupo === 'Plantillas' ? 'Aún no hay plantillas. Selecciona varios equipos y usa «Guardar como plantilla».' : grupo === 'Mis piezas' ? 'Aún no hay piezas guardadas. Usa «✚ Crear pieza».' : 'No encontré nada con ese nombre.'}</p>`;
       try { E.miniaturas?.enganchar(grid, k => L.find(x => x.key === k)); } catch (e) { console.warn('[editor] miniaturas', e); }
       el.querySelector('[data-crear]').disabled = !enEditor();
-      ayuda.innerHTML = enEditor() ? (E.tool === 'agregar' || E.tool === 'escena' ? E.ayuda() : 'Arrastra un equipo a la nave · <kbd>R</kbd> gira 90° · <kbd>Shift</kbd> sin imán')
+      ayuda.innerHTML = enEditor() ? (E.tool === 'agregar' || E.tool === 'escena' || E.tool === 'plantilla' ? E.ayuda() : 'Arrastra un equipo a la nave · <kbd>R</kbd> gira 90° · <kbd>Shift</kbd> sin imán')
         : 'Cambia a la vista Editor para agregar equipos.';
     }
     inp.addEventListener('input', () => { q = inp.value; pintar(); });
     chips.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { grupo = b.dataset.g; pintar(); } });
     el.querySelector('[data-crear]').addEventListener('click', () => E.crearPieza?.abrir());
-    const usar = key => { const i = L.find(x => x.key === key); if (!i) return;
+    const usar = key => { const i = L.find(x => x.key === key); if (!i) return; if (i.plantilla) { E.plantillas.usar(i.plantilla); return; }
       if (i.escena) { if (E.tool === 'escena' && E.escena?.estado.tool === i.escena) E.setTool('sel'); else E.escena?.usar(i.escena); pintar(); return; }
       if (E.tool === 'agregar' && E.agregar && (E.agregar === i.item || E.agregar.key === i.key)) { E.setTool('sel'); return; } E.empezarAgregar(i.item); };
     grid.addEventListener('click', e => { const b = e.target.closest('[data-key]'); if (b) usar(b.dataset.key); });
     // arrastrar una tarjeta a la nave: suelta = coloca ahí
     grid.addEventListener('pointerdown', e => { const b = e.target.closest('[data-key]'); if (!b || !enEditor() || e.button !== 0) return;
       const key = b.dataset.key, x0 = e.clientX, y0 = e.clientY; let fuera = false;
-      const mv = ev => { if (!fuera && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 12 && !el.contains(document.elementFromPoint(ev.clientX, ev.clientY))) { fuera = true; const i = L.find(x => x.key === key); if (i && !i.escena) E.empezarAgregar(i.item); } };
+      const mv = ev => { if (!fuera && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 12 && !el.contains(document.elementFromPoint(ev.clientX, ev.clientY))) { fuera = true; const i = L.find(x => x.key === key); if (i && !i.escena && !i.plantilla) E.empezarAgregar(i.item); } };
       const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (fuera && E.tool === 'agregar') E.soltarEn?.(ev.clientX, ev.clientY); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); });
     return montar(el, pintar, ['editor:tool', 'vista', 'editor:piezas', 'layout:aplicado'], () => E.miniaturas?.soltar());
@@ -128,6 +129,7 @@ export function instalarPaneles(E, G, X){
           <div class="rd-sec">Distribuir</div><div class="rd-ed-alinear"><button type="button" class="rd-btn" data-dis="x" ${os.length < 3 ? 'disabled' : ''}>Espacio igual en X</button><button type="button" class="rd-btn" data-dis="z" ${os.length < 3 ? 'disabled' : ''}>Espacio igual en Z</button></div>` : ''}
         <div class="rd-ed-acts">${ed ? `<button type="button" class="rd-btn" data-a="girar">Girar 90°</button><button type="button" class="rd-btn" data-a="duplicar">Duplicar</button><button type="button" class="rd-btn rd-btn--peligro" data-a="borrar">Eliminar</button>` : ''}<button type="button" class="rd-btn" data-a="nada">Quitar selección</button></div>`;
       el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ girar:() => E.girar(Math.PI / 2), duplicar:E.duplicar, borrar:E.borrar, nada:() => E.seleccionar(null) })[b.dataset.a]());
+      { const pc = document.createElement('div'); pc.className = 'rd-ed-plantilla'; el.appendChild(pc); if (ed) E.plantillas?.formulario(pc, os); }
       el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => E.manijas.alinear(b.dataset.al));
       el.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => E.manijas.distribuir(b.dataset.dis));
     }

@@ -69,6 +69,7 @@ export function crearBorrador(G, E){
     const d = c.d; if (d.k === 'zona') return centro(d.p); if (d.k === 'flecha') return centro(d.pts || [[0, 0]]); return d.p;
   }
   const llave = c => c.k + ':' + c.id;
+  const yEn = q => (q && +G.alturaPiso?.(q[0], q[1])) || 0;      // piso elevado (Nave 7 de P6-7)
 
   /* ---------- marcas rojas de lo que se va a borrar ---------- */
   function marcar(c){
@@ -83,7 +84,7 @@ export function crearBorrador(G, E){
       const y = c.k === 'sf' || c.k === 'mk' || c.d?.k === 'zona' ? .09 : c.d?.k === 'flecha' ? 1.05 : 1.6;
       if (P?.length) { const L = P.map(q => V(q[0], y, q[1])); if ((c.k === 'sf' || c.d?.k === 'zona' || (c.k === 'mk' && c.mk.t !== 'franja' && c.mk.t !== 'cruce')) && L.length > 2) L.push(L[0].clone()); lines = [L]; }
       else if (c.d?.p) { const p = c.d.p, s = c.d.k === 'letrero' ? 1 : .35; lines = [[V(p[0] - s, y, p[1] - s), V(p[0] + s, y, p[1] - s), V(p[0] + s, y, p[1] + s), V(p[0] - s, y, p[1] + s), V(p[0] - s, y, p[1] - s)]]; } }
-    if (!lines) return; const ls = B.MeshBuilder.CreateLineSystem('edBorraM', { lines }, scene); ls.color = rojo; ls.isPickable = false; ls.renderingGroupId = 1; ls.parent = raiz; ls.metadata = { edMarco:true };
+    if (!lines) return; const ls = B.MeshBuilder.CreateLineSystem('edBorraM', { lines }, scene); if (c.k !== 'o') ls.position.y = yEn(puntoDe(c)); ls.color = rojo; ls.isPickable = false; ls.renderingGroupId = 1; ls.parent = raiz; ls.metadata = { edMarco:true };
   }
   const limpiar = () => raiz.getChildren().slice().forEach(m => m.dispose());
 
@@ -139,7 +140,7 @@ export function crearBorrador(G, E){
   /* ---------- herramienta Borrar ---------- */
   function juntar(p){ const T = S.trazo; for (const c of T.cands) { const k = llave(c); if (T.sel.has(k)) continue; if (toca(c, p, S.r)) { T.sel.set(k, c); marcar(c); } } }
   function lineaLazo(){ raiz.getChildren().filter(m => m.name === 'edBorraLazo').forEach(m => m.dispose()); const P = S.lazo; if (!P || P.length < 2) return;
-    const l = B.MeshBuilder.CreateLines('edBorraLazo', { points:[...P, P[0]].map(q => new B.Vector3(q[0], .12, q[1])) }, scene); l.color = E.tool === 'lazo' ? new B.Color3(.28, .76, 1) : rojo; l.isPickable = false; l.renderingGroupId = 1; l.parent = raiz; }
+    const l = B.MeshBuilder.CreateLines('edBorraLazo', { points:[...P, P[0]].map(q => new B.Vector3(q[0], yEn(q) + .12, q[1])) }, scene); l.color = E.tool === 'lazo' ? new B.Color3(.28, .76, 1) : rojo; l.isPickable = false; l.renderingGroupId = 1; l.parent = raiz; }
   function dentroLazo(cands){ const P = S.lazo; if (!P || P.length < 3) return []; return cands.filter(c => { const q = puntoDe(c); return q && pip(q, P); }); }
   E.herramienta('borrar', {
     down(g){ cajas = new Map(); limpiar();
@@ -168,6 +169,7 @@ export function crearBorrador(G, E){
     up(){ const P = S.lazo; S.lazo = null; limpiar(); if (!P || P.length < 3) return;
       const os = [...G.OBJ.values()].filter(o => o.node && !o.sup && o.node.isEnabled() && !o.fijo && !NO_BORRA.has(o.tipo) && o.capa !== 'arq' && (() => { const b = cajaDe(o); const q = b ? [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2] : [o.node.position.x, o.node.position.z]; return pip(q, P); })());
       if (!os.length) { E.seleccionar(null); toast('No quedó ningún equipo adentro del lazo'); return; }
+      S.ultimo = { pts:P, n:os.length, ids:new Set(os.map(o => o.id)) };      // para «Guardar como plantilla»: lo de adentro de la vuelta
       E.setTool('sel'); E.seleccionar(os[0]); os.slice(1).forEach(o => E.multi.add(o)); E.redibujarFantasmas?.(); G.bus.emit('seleccion', { obj:E.sel, multi:E.multi.size });
       E.avisar?.(`${os.length} equipo${os.length > 1 ? 's' : ''} seleccionado${os.length > 1 ? 's' : ''} · arrastra uno para mover el grupo · Supr los borra`); },
     esc(){ if (S.lazo) { S.lazo = null; limpiar(); return true; } return false; },
@@ -194,6 +196,6 @@ export function crearBorrador(G, E){
   }
   G.bus.on('editor:tool', ({ tool }) => { if (tool !== 'borrar') cursor?.setEnabled(false); barra(); });
   G.bus.on('vista', () => barra());
-  BR.barra = barra;
+  BR.barra = barra; BR.foto = foto; BR.ponerFoto = ponerFoto;   // los usa plantillas.js
   return BR;
 }

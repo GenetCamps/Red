@@ -94,7 +94,9 @@ export function crearMarcas(G){
   M.pintar5s = (items = [], opts = {}) => {
     for (const m of [...s5N.getChildMeshes()]) soltar(m);
     M.items5s = items || []; M.niveles5s = opts.levels || M.niveles5s;
-    if (M.items5s.length) s5N.setEnabled(true);
+    // 21-dic: repintar NO prende la capa (la red repinta cada vez que cambian sus datos, p. ej. al guardar una cortina en el editor);
+    // la prende el interruptor de capas («layer 5s») o «Ver en el gemelo» (fly), igual que el gemelo anterior
+    if (M.items5s.length && opts.fly) s5N.setEnabled(true);
     let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
     for (const it of M.items5s) {
       const col = it.color || '#8B929B'; let cx, cz;
