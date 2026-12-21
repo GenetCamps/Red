@@ -4,13 +4,16 @@
 //   { id, k:'letrero', p:[x,z], a, t, c, h:'colg'|'piso' } · { id, k:'flecha', pts:[[x,z]…], c } · { id, k:'numero', p:[x,z], t, c }
 import { rectPts, dSeg, mallaPoligono, cartel, rr } from './geo.js';
 import { crearMurosInt } from './muros_int.js';
+import { huecosEn, firmaPuertas, tramos } from './huecos.js';
+import { caja as cajaM, uvEsc, MAT } from '../catalogo/materiales.js';
 import { esc } from '../ui/util.js';
 
 export const FLC = [['#2F6DB5', 'Azul · pieza de operador a operador'], ['#1B6B2F', 'Verde · material / suboperación'], ['#1FB5B0', 'Turquesa · apoyos, retornos, surtido'], ['#C8102E', 'Rojo'], ['#F4A24E', 'Naranja'], ['#9C8AC8', 'Morado'], ['#1E2F39', 'Negro']];
 const COLS = ['#d8d3c6', '#f2f0ea', '#6b7178', '#2f6fd6', '#2fa84f', '#f2c200', '#f07f1a', '#d93030', '#8e5bd6', '#14b8a6', '#1d2733', '#c9a27a'];
 // F4: drywall y barandal (solo Babylon; el gemelo actual los dibuja como block). Barandal: alto 1.1 m por omisión.
-export const MUROS = { block:{ n:'Block', w:.2, c:'#d8d3c6' }, drywall:{ n:'Drywall', w:.12, c:'#e9e7e2' }, malla:{ n:'Malla', w:.05, c:'#9aa3ab' }, mampara:{ n:'Mampara', w:.07, c:'#cfd8df' }, barandal:{ n:'Barandal', w:.06, c:'#f2c200', h:1.1 } };
-const ALTOS = [[1.1, '1.1 m'], [3, '3 m'], [4.5, '4.5 m'], [6, '6 m'], [9, '9 m']];
+// Exterior: muro de nave (block abajo y lámina acanalada arriba, 25 cm), alto de la nave por omisión.
+export const MUROS = { block:{ n:'Block', w:.2, c:'#d8d3c6' }, drywall:{ n:'Drywall', w:.12, c:'#e9e7e2' }, malla:{ n:'Malla', w:.05, c:'#9aa3ab' }, mampara:{ n:'Mampara', w:.07, c:'#cfd8df' }, barandal:{ n:'Barandal', w:.06, c:'#f2c200', h:1.1 }, exterior:{ n:'Exterior (nave)', w:.25, c:'#ffffff' } };
+const ALTOS = [[1.1, '1.1 m'], [3, '3 m'], [4.5, '4.5 m'], [6, '6 m'], [9, '9 m'], [12, '12 m']];
 const TOOLS = [['muro', 'Muro', '▭'], ['zona', 'Zona', '▦'], ['letrero', 'Letrero', 'Aa'], ['linea', 'Línea de costura', '⊞'], ['flecha', 'Flecha de flujo', '➜'], ['numero', 'Número de flujo', '①'], ['sel', 'Seleccionar', '↖']];
 const NOMBRE = { muro:'Muro', zona:'Zona', letrero:'Letrero', flecha:'Flecha de flujo', numero:'Número de flujo' };
 const snap = v => Math.round(v * 10) / 10;
@@ -24,7 +27,10 @@ export function crearDisenar(G, E, LY, X){
   const raiz = new B.TransformNode('edDisenar', scene), flujo = new B.TransformNode('edFlujo', scene), prevN = new B.TransformNode('edDzPrev', scene), selN = new B.TransformNode('edDzSel', scene);
   // leer no agrega dz:[] al escenario (solo se crea al dibujar algo, en editar)
   const lista = () => LY.scn()?.dz || [];
+  // otro muro (no barandal ni malla) que termina en p: el muro se alarga medio grueso ahí para que la esquina cierre limpia
+  const unidoEn = (p, salvo) => lista().some(x => x.k === 'muro' && x.id !== salvo && x.t !== 'barandal' && x.t !== 'malla' && [x.a, x.b].some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < .02));
   const esFl = d => d.k === 'flecha' || d.k === 'numero';
+  const altoNave = () => Math.round((+G.ctx?.altoNave || +G.planta?.nave?.alto || 9.2) * 10) / 10;
   const mats = new Map();
   const mat = (c, o = {}) => { const k = c + JSON.stringify(o); let m = mats.get(k); if (!m) { m = new B.PBRMaterial('dz' + k, scene); m.albedoColor = B.Color3.FromHexString(c).toLinearSpace(); m.roughness = o.r ?? .8; m.metallic = o.m ?? 0;
     if (o.alpha != null) { m.alpha = o.alpha; m.transparencyMode = 2; } if (o.plano) { m.unlit = true; m.backFaceCulling = false; m.zOffset = -4; } mats.set(k, m); } return m; };
@@ -45,14 +51,29 @@ export function crearDisenar(G, E, LY, X){
   function armar(d){
     const g = new B.TransformNode('dz_' + d.id, scene); g.metadata = { dz:d.id };
     if (d.k === 'muro') { const T = MUROS[d.t] || MUROS.block, dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz); if (L < .05) return g;
-      const ang = -Math.atan2(dz, dx), cx = (d.a[0] + d.b[0]) / 2, cz = (d.a[1] + d.b[1]) / 2, h = +d.h || 3;
-      if (d.t === 'barandal') { const pm = mat(d.c || T.c, { m:.3, r:.45 }), n = Math.max(1, Math.round(L / 1.5));
-        for (let i = 0; i <= n; i++) { const t = i / n; caja('dzPoste', g, d.a[0] + dx * t, 0, d.a[1] + dz * t, .07, h, .07, 0, pm); }
-        caja('dzRiel', g, cx, h - .05, cz, L, .05, .06, ang, pm); caja('dzRiel', g, cx, h * .5, cz, L, .04, .05, ang, pm); caja('dzZoclo', g, cx, 0, cz, L, .12, .02, ang, pm); return g; }
-      caja('dzMuro', g, cx, 0, cz, L, h, T.w, ang, d.t === 'malla' ? mat(d.c || T.c, { alpha:.45, m:.5, r:.5 }) : mat(d.c || T.c, d.t === 'mampara' || d.t === 'drywall' ? { r:.4 } : {}));
-      if (d.t === 'drywall') caja('dzRiel', g, cx, 0, cz, L + .01, .1, T.w + .01, ang, mat('#9aa1a8', { m:.5, r:.4 }));
-      else if (d.t !== 'block') { const pm = mat('#5d666e', { m:.6, r:.35 }), n = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i <= n; i++) { const t = i / n; caja('dzPoste', g, d.a[0] + dx * t, 0, d.a[1] + dz * t, .06, h + .05, .06, 0, pm); } }
-      else caja('dzCapa', g, cx, h, cz, L + .02, .06, T.w + .03, ang, mat('#b8b2a4')); }
+      const ang = -Math.atan2(dz, dx), ux = dx / L, uz = dz / L, h = +d.h || 3;
+      // puertas sobre el muro (hueco con dintel) y esquinas limpias: el muro se alarga medio grueso donde se une con otro
+      const hs = huecosEn(G, d.a, d.b), delgado = d.t === 'barandal' || d.t === 'malla';
+      const e0 = !delgado && unidoEn(d.a, d.id) ? T.w / 2 : 0, e1 = !delgado && unidoEn(d.b, d.id) ? T.w / 2 : 0;
+      const P = s => [d.a[0] + ux * s, d.a[1] + uz * s];
+      const pieza = (nom, t, y0, y1, w, m) => { const c = P((t.s0 + t.s1) / 2); return caja(nom, g, c[0], y0, c[1], t.s1 - t.s0, y1 - y0, w, ang, m); };
+      const postes = (t, paso, nom, w, alto, m) => { const n = Math.max(1, Math.round((t.s1 - t.s0) / paso)); for (let i = 0; i <= n; i++) { const q = P(t.s0 + (t.s1 - t.s0) * i / n); caja(nom, g, q[0], 0, q[1], w, alto, w, 0, m); } };
+      const TR = tramos(L, hs, h, e0, e1), solidos = TR.filter(t => t.y0 === 0);
+      if (d.t === 'barandal') { const pm = mat(d.c || T.c, { m:.3, r:.45 });
+        for (const t of solidos) { postes(t, 1.5, 'dzPoste', .07, h, pm); pieza('dzRiel', t, h - .05, h, .06, pm); pieza('dzRiel', t, h * .5, h * .5 + .04, .05, pm); pieza('dzZoclo', t, 0, .12, .02, pm); }
+        return g; }
+      if (d.t === 'exterior') {
+        // como el muro de la nave: block abajo (zócalo de 1.2 m) y lámina acanalada arriba, con remate de lámina
+        const hb = Math.min(1.2, h), col = d.c || T.c, ry = Math.atan2(dx, dz), sombra = m => { m.isPickable = false; m.receiveShadows = true; try { G.ctx.sg?.addShadowCaster?.(m, false); } catch (e) { /* */ } return m; };
+        const pz = (t, y0, y1, mt, rib) => { if (y1 - y0 < .01) return; const c = P((t.s0 + t.s1) / 2), len = t.s1 - t.s0, m = cajaM(g, mt, col, c[0], y0, c[1], T.w, y1 - y0, len, ry); uvEsc(m, rib ? len / .9 : len / 1.6, rib ? 1 : (y1 - y0) / .8); sombra(m); };
+        for (const t of TR) { if (t.y0 < hb) pz(t, t.y0, Math.min(hb, t.y1), MAT.block, false); pz(t, Math.max(t.y0, hb), t.y1, MAT.panel, true); }
+        for (const t of TR) if (t.y1 >= h - .001) pieza('dzCapa', t, h, h + .08, T.w + .06, mat('#8d949b', { m:.5, r:.4 }));
+        return g; }
+      const m = d.t === 'malla' ? mat(d.c || T.c, { alpha:.45, m:.5, r:.5 }) : mat(d.c || T.c, d.t === 'mampara' || d.t === 'drywall' ? { r:.4 } : {});
+      for (const t of TR) pieza('dzMuro', t, t.y0, t.y1, T.w, m);
+      if (d.t === 'drywall') for (const t of solidos) pieza('dzRiel', { s0:t.s0, s1:t.s1 }, 0, .1, T.w + .01, mat('#9aa1a8', { m:.5, r:.4 }));
+      else if (d.t !== 'block') { const pm = mat('#5d666e', { m:.6, r:.35 }); for (const t of solidos) postes(t, 2.4, 'dzPoste', .06, h + .05, pm); }
+      else for (const t of TR) if (t.y1 >= h - .001) pieza('dzCapa', t, h, h + .06, T.w + .03, mat('#b8b2a4')); }
     else if (d.k === 'zona') { const r = rectPts(d.p[0], d.p[1]), W = r[1][0] - r[0][0], D = r[2][1] - r[1][1], cx = (r[0][0] + r[1][0]) / 2, cz = (r[0][1] + r[2][1]) / 2;
       mallaPoligono(B, scene, 'dzZona', r, .025, mat(d.c || '#2f6fd6', { alpha:.22, plano:true })).parent = g;
       const ym = mat('#f2c200', { plano:true }); const tira = (x, z, sx, sz) => { const p = B.MeshBuilder.CreateGround('dzTira', { width:sx, height:sz }, scene); p.position.set(x, .03, z); p.material = ym; p.parent = g; p.isPickable = false; };
@@ -79,7 +100,9 @@ export function crearDisenar(G, E, LY, X){
       sp.position.set(d.p[0], 1.75, d.p[1]); sp.parent = g; }
     return g;
   }
+  let firmaP = '';
   function construir(){
+    firmaP = firmaPuertas(G);
     [raiz, flujo].forEach(P => P.getChildren().slice().forEach(c => c.dispose()));
     for (const d of lista()) { try { armar(d).parent = esFl(d) ? flujo : raiz; } catch (e) { console.warn('[editor] Diseñar no pudo dibujar', d, e); } }
     dibujarSel();
@@ -111,11 +134,18 @@ export function crearDisenar(G, E, LY, X){
   /* ---------- vista previa ---------- */
   const ang = (a, p) => { if (S.libre) return p; const dx = p[0] - a[0], dz = p[1] - a[1], L = Math.hypot(dx, dz), t = Math.round(Math.atan2(dz, dx) / (Math.PI / 12)) * (Math.PI / 12); return [snap(a[0] + Math.cos(t) * L), snap(a[1] + Math.sin(t) * L)]; };
   const pm = () => { const m = mats.get('prev') || new B.StandardMaterial('dzPrev', scene); m.emissiveColor = B.Color3.FromHexString('#48c2ff'); m.disableLighting = true; m.alpha = .45; mats.set('prev', m); return m; };
+  let etq = null;
+  const etiquetaLargo = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05 || !E.etiqueta) { quitarLargo(); return; }
+    const pos = new B.Vector3((a[0] + b[0]) / 2, (S.tool === 'muro' ? S.h : 1) + .4, (a[1] + b[1]) / 2), txt = L.toFixed(2) + ' m';
+    if (!etq) etq = E.etiqueta(txt, pos); else { etq.el.textContent = txt; etq.pos = pos; } };
+  const quitarLargo = () => { if (etq) { E.quitarEtq?.(etq); etq = null; } };
   function previa(){
-    prevN.getChildren().slice().forEach(c => c.dispose());
+    prevN.getChildren().slice().forEach(c => c.dispose()); quitarLargo();
     const g = S.cursor; if (E.tool !== 'disenar' || !g) return; const p = [snap(g[0]), snap(g[1])];
     const dot = B.MeshBuilder.CreateCylinder('dzDot', { diameter:.24, height:.02, tessellation:16 }, scene); dot.position.set(p[0], .05, p[1]); dot.material = pm(); dot.parent = prevN; dot.isPickable = false;
-    if (S.tool === 'muro' && S.pts.length) { const a = S.pts[S.pts.length - 1], b = ang(a, p), L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .05) caja('dzPrevM', prevN, (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, L, S.h, (MUROS[S.wt] || MUROS.block).w, -Math.atan2(b[1] - a[1], b[0] - a[0]), pm()); }
+    if (S.tool === 'muro' && S.pts.length) { const a = S.pts[S.pts.length - 1], b = ang(a, p), L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .05) { caja('dzPrevM', prevN, (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, L, S.h, (MUROS[S.wt] || MUROS.block).w, -Math.atan2(b[1] - a[1], b[0] - a[0]), pm()); etiquetaLargo(a, b); }
+      // el trazo se puede cerrar en su primer punto
+      if (S.modo !== 'recto' && S.pts.length > 2 && Math.hypot(b[0] - S.pts[0][0], b[1] - S.pts[0][1]) < .3) { const r = B.MeshBuilder.CreateTorus('dzCierre', { diameter:.7, thickness:.08, tessellation:24 }, scene); r.position.set(S.pts[0][0], .08, S.pts[0][1]); r.material = pm(); r.parent = prevN; r.isPickable = false; } }
     if (S.tool === 'zona' && S.pts.length) { const a = S.pts[0]; if (Math.abs(p[0] - a[0]) > .05 && Math.abs(p[1] - a[1]) > .05) mallaPoligono(B, scene, 'dzPrevZ', rectPts(a, p), .04, pm()).parent = prevN; }
     if (S.tool === 'flecha' && S.pts.length) { const P = [...S.pts, p]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .05) caja('dzPrevF', prevN, (a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2, L, .04, .09, -Math.atan2(b[1] - a[1], b[0] - a[0]), pm()); } }
     if (S.tool === 'linea') for (const q of plantillaPts(p)) caja('dzPrevL', prevN, q.x, 0, q.z, q.L, .75, q.D, -q.a, pm());
@@ -180,6 +210,19 @@ export function crearDisenar(G, E, LY, X){
     construir(); dibujarSel();
   }
 
+  // muro: el primer clic empieza (si cae en la punta de otro muro, lo sigue); cada clic agrega un tramo y el trazo continúa
+  // (como en los juegos de construir); clic en el primer punto cierra la figura; arrastrar también dibuja el tramo
+  function clicMuro(p){
+    const q = S.libre ? p : pegarExtremo(p); if (!S.pts.length) { S.pts = [q]; previa(); pintar(); return; }
+    const a = S.pts[S.pts.length - 1]; let b = ang(a, p); if (!S.libre) { const e = pegarExtremo(b); if (e !== b) b = e; }
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .1) return;
+    const cierra = S.pts.length > 2 && Math.hypot(b[0] - S.pts[0][0], b[1] - S.pts[0][1]) < .02;
+    editar('Dibujar muro', s => { (s.dz = s.dz || []).push({ id:uid(), k:'muro', a, b, h:S.h, t:S.wt, ...(S.c ? { c:S.c } : {}) }); });
+    if (S.modo === 'recto' || cierra) S.pts = []; else S.pts.push(b);
+    if (cierra) G.toast?.('Figura cerrada · clic para empezar otro muro');
+    previa(); pintar();
+  }
+
   /* ---------- herramienta «disenar» del editor ---------- */
   E.herramienta('disenar', {
     down(g, ev){ S.libre = !!ev?.altKey; const p = [snap(g[0]), snap(g[1])];
@@ -189,10 +232,7 @@ export function crearDisenar(G, E, LY, X){
         if (MI.down(g, ev)) return;
         const d = pickAt(p); S.sel = d ? d.id : null; MI.sel(d ? null : MI.pick([g[0], g[1]])); dibujarSel(); pintar();
         if (d) S.arr = { id:d.id, i:null, g0:p, antes:JSON.stringify(lista()), mov:false, d0:JSON.stringify(d) }; return; }
-      if (S.tool === 'muro') { const q = S.libre ? p : pegarExtremo(p); if (!S.pts.length) { S.pts = [q]; previa(); pintar(); return; } const a = S.pts[S.pts.length - 1]; let b = ang(a, p); if (!S.libre) { const e = pegarExtremo(b); if (e !== b) b = e; }
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .1) return;
-        editar('Dibujar muro', s => { (s.dz = s.dz || []).push({ id:uid(), k:'muro', a, b, h:S.h, t:S.wt, ...(S.c ? { c:S.c } : {}) }); });
-        if (S.modo === 'recto') S.pts = []; else S.pts.push(b); previa(); pintar(); return; }
+      if (S.tool === 'muro') { S.dn = { p, n:S.pts.length }; clicMuro(p); return; }
       if (S.tool === 'zona') { if (!S.pts.length) { S.pts = [p]; previa(); pintar(); return; } const a = S.pts[0]; if (Math.abs(p[0] - a[0]) < .3 || Math.abs(p[1] - a[1]) < .3) return;
         const id = uid(); editar('Dibujar zona ' + (S.zn || 'Zona'), s => { (s.dz = s.dz || []).push({ id, k:'zona', p:[a, p], name:S.zn || 'Zona', c:S.zc }); }); S.pts = []; S.sel = id; previa(); dibujarSel(); pintar(); return; }
       if (S.tool === 'letrero') { const id = uid(); editar('Poner letrero ' + (S.lt || ''), s => { (s.dz = s.dz || []).push({ id, k:'letrero', p, a:0, t:S.lt || 'LETRERO', c:S.lc, h:S.lh === 'piso' ? 'piso' : 'colg' }); }); S.sel = id; dibujarSel(); pintar(); return; }
@@ -202,7 +242,10 @@ export function crearDisenar(G, E, LY, X){
         const m = /^(.*?)(\d+)$/.exec(String(S.nt || '')); if (m) S.nt = m[1] + (+m[2] + 1); dibujarSel(); pintar(); }
     },
     move(g, ev){ S.libre = !!ev?.altKey; S.cursor = g; if (MI.move(g, ev)) return; if (S.arr) { arrastrar(g, ev); return; } previa(); },
-    up(){ if (MI.up()) { pintar(); return; } if (!S.arr) return; const a = S.arr; S.arr = null; if (!a.mov) return; const despues = JSON.stringify(lista()); if (despues === a.antes) return;
+    up(g){ if (MI.up()) { pintar(); return; }
+      const dn = S.dn; S.dn = null;
+      if (S.tool === 'muro' && dn && g && S.pts.length && Math.hypot(g[0] - dn.p[0], g[1] - dn.p[1]) > .6) { clicMuro([snap(g[0]), snap(g[1])]); return; }
+      if (!S.arr) return; const a = S.arr; S.arr = null; if (!a.mov) return; const despues = JSON.stringify(lista()); if (despues === a.antes) return;
       const poner = j => { LY.scn().dz = JSON.parse(j); if (S.sel && !lista().some(d => d.id === S.sel)) S.sel = null; construir(); LY.guardar('dz'); pintar(); };
       poner(despues); E.accion('propiedad', null, a.i == null ? 'Mover ' + (NOMBRE[lista().find(d => d.id === a.id)?.k] || 'elemento').toLowerCase() : 'Mover vértice', () => poner(despues), () => poner(a.antes), { yaHecho:true }); },
     doble(){ terminar(); },
@@ -210,8 +253,8 @@ export function crearDisenar(G, E, LY, X){
     esc(){ if (S.pts.length) { terminar(); return true; } if (MI.esc()) { pintar(); return true; } if (S.sel) { S.sel = null; dibujarSel(); pintar(); return true; } return false; },
     borrar(){ if (MI.actual != null) { MI.borrar(); pintar(); return true; } if (!S.sel) return false; const id = S.sel; editar('Borrar ' + (NOMBRE[lista().find(d => d.id === id)?.k] || 'elemento').toLowerCase(), s => { s.dz = (s.dz || []).filter(d => d.id !== id); }); S.sel = null; dibujarSel(); pintar(); return true; },
     girar(){ const d = lista().find(x => x.id === S.sel); if (d?.k !== 'letrero') return false; editar('Girar letrero', s => { const q = s.dz.find(x => x.id === d.id); q.a = ((q.a || 0) + Math.PI / 2) % (Math.PI * 2); }); return true; },
-    salir(){ if (S.tool === 'flecha' && S.pts.length > 1) terminar(); S.pts = []; S.cursor = null; previa(); },
-    ayuda(){ return ({ muro:S.pts.length ? 'Clic para el siguiente punto · doble clic o <kbd>Esc</kbd> termina' : 'Clic donde empieza el muro y clic donde termina · se ajusta a 10 cm y 15° (<kbd>Alt</kbd>: libre)',
+    salir(){ if (S.tool === 'flecha' && S.pts.length > 1) terminar(); S.pts = []; S.cursor = null; S.dn = null; previa(); },
+    ayuda(){ return ({ muro:S.pts.length ? 'Clic (o arrastra) para el siguiente tramo · el trazo sigue · clic en el primer punto cierra la figura · doble clic o <kbd>Esc</kbd> termina' : 'Clic donde empieza el muro (o arrastra) · clic en la punta de un muro para seguirlo · se ajusta a 10 cm y 15° (<kbd>Alt</kbd>: libre)',
       ...(S.tool === 'muro' && S.modo === 'recto' ? { muro:S.pts.length ? 'Clic donde termina el muro' : 'Clic donde empieza el muro y clic donde termina · se pega a otros muros (<kbd>Alt</kbd>: libre)' } : {}),
       zona:S.pts.length ? 'Ahora clic en la esquina opuesta' : 'Clic en una esquina y luego en la opuesta', letrero:'Clic donde va · con «Seleccionar» lo eliges y <kbd>R</kbd> lo gira',
       linea:'Clic donde va el centro de la línea', flecha:S.pts.length ? 'Clic para seguir · doble clic o <kbd>Esc</kbd> termina (la punta va en el último punto)' : 'Clic en el punto de salida y en cada vuelta · se dibuja en la capa «Diagrama de flujo»',
@@ -251,8 +294,8 @@ export function crearDisenar(G, E, LY, X){
       if (dd.dzpz) { E.crearPieza?.abrir(); return; }
       if (MI.clic(dd)) { pintar(); return; }
       if (dd.dzt) { E.disenarCon(dd.dzt); return; }
-      if (dd.dzs === 'et') { const id = S.sel, v = dd.v; editar('Cambiar tipo de muro a ' + (MUROS[v]?.n || v).toLowerCase(), s => { const q = s.dz.find(x => x.id === id); if (q) { q.t = v; if (v === 'barandal' && (+q.h || 3) > 2) q.h = 1.1; delete q.c; } }); return; }
-      if (dd.dzs) { const k = dd.dzs, v = dd.v; if (k === 'eh') { const id = S.sel; editar('Cambiar alto del muro', s => { const q = s.dz.find(x => x.id === id); if (q) q.h = +v; }); return; } S[k] = ['h', 'tf', 'tg'].includes(k) ? +v : v; if (k === 'wt') { S.c = null; if (v === 'barandal') S.h = 1.1; else if (S.h < 2) S.h = 3; } if (k === 'modo') S.pts = []; pintar(); return; }
+      if (dd.dzs === 'et') { const id = S.sel, v = dd.v; editar('Cambiar tipo de muro a ' + (MUROS[v]?.n || v).toLowerCase(), s => { const q = s.dz.find(x => x.id === id); if (q) { q.t = v; if (v === 'barandal' && (+q.h || 3) > 2) q.h = 1.1; if (v === 'exterior' && (+q.h || 3) < 6) q.h = altoNave(); delete q.c; } }); return; }
+      if (dd.dzs) { const k = dd.dzs, v = dd.v; if (k === 'eh') { const id = S.sel; editar('Cambiar alto del muro', s => { const q = s.dz.find(x => x.id === id); if (q) q.h = +v; }); return; } S[k] = ['h', 'tf', 'tg'].includes(k) ? +v : v; if (k === 'wt') { S.c = null; if (v === 'barandal') S.h = 1.1; else if (v === 'exterior') S.h = altoNave(); else if (S.h < 2) S.h = 3; } if (k === 'modo') S.pts = []; pintar(); return; }
       if (dd.dzc) { S.c = dd.dzc; pintar(); return; } if (dd.dzz) { S.zc = dd.dzz; pintar(); return; } if (dd.dzl) { S.lc = dd.dzl; pintar(); return; } if (dd.dzf) { S.fc = dd.dzf; pintar(); return; } if (dd.dzn) { S.nc = dd.dzn; pintar(); return; }
       if (dd.dzec) { const id = S.sel; editar('Cambiar color', s => { const q = s.dz.find(x => x.id === id); if (q) q.c = dd.dzec; }); return; }
       if (dd.dzsel) { MI.sel(null); S.sel = dd.dzsel; S.tool = 'sel'; if (E.enEditor()) E.setTool('disenar'); dibujarSel(); pintar(); const d = lista().find(x => x.id === S.sel); const p = d && (d.p ? (Array.isArray(d.p[0]) ? d.p[0] : d.p) : d.a || d.pts?.[0]); if (p) G.bus.emit('camara:ir', { target:[p[0], 0, p[1]] }); return; }
@@ -274,6 +317,9 @@ export function crearDisenar(G, E, LY, X){
   G.bus.on('capa', ({ id, on }) => { if (id === 'flujo') flujo.setEnabled(on); if (id === 'disenar') raiz.setEnabled(on); });
   G.bus.on('layout:aplicado', () => { S.sel = null; S.pts = []; tpl = undefined; construir(); });
   G.bus.on('editor:tool', () => dibujarSel());
+  // una puerta, cortina o andén agregado, movido o quitado abre (o cierra) su hueco en los muros de Diseñar
+  const revisarPuertas = () => { if (firmaPuertas(G) !== firmaP && lista().some(d => d.k === 'muro')) construir(); };
+  G.bus.on('esc:cambio', revisarPuertas); G.bus.on('nave:huecos', revisarPuertas);
   try { MI = crearMurosInt(G, E, LY); } catch (e) { console.warn('[editor] muros del plano', e); }
   MI = MI || { pick:() => null, sel(){}, down:() => false, move:() => false, up:() => false, borrar:() => false, esc:() => false, tarjeta:() => '', clic:() => false, cambio:() => false, resumen:() => '', actual:null };
   G.bus.on('mi:cambio', () => pintar());

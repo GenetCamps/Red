@@ -18,10 +18,11 @@ import { crearAndenes } from './andenes.js';
 import { crearPersonasEd } from './personas_ed.js';
 import { crearPisoEsc } from './piso_esc.js';
 import { crearMiniaturas } from './miniaturas.js';
+import { crearBorrador } from './borrador.js';
 import { motivo } from '../ui/util.js';
 
 export const IMANES = [0, .05, .1, .5, 1];
-export const HERRAMIENTAS = ['sel', 'girar', 'agregar', 'pintar', 'medir', '5s', 'disenar', 'escena', 'pisoesc', 'puerta', 'recorrido'];
+export const HERRAMIENTAS = ['sel', 'girar', 'agregar', 'pintar', 'medir', '5s', 'disenar', 'escena', 'pisoesc', 'puerta', 'recorrido', 'borrar', 'lazo'];
 const PILA_MAX = 120;                 // pasos de deshacer que se guardan
 const TIPOS_SIN_MOVER = { tarima:'Las tarimas las mueve el montacargas: usa los botones de su tarjeta' };
 
@@ -168,6 +169,7 @@ export function crearEditor(G){
   scene.onAfterRenderObservable.add(() => { for (const e of etiquetas) colocarEtq(e); });
 
   E.pickObj = pickObj;
+  E.etiqueta = etiqueta; E.quitarEtq = quitarEtq;      // largo del muro y del camino mientras se dibujan
   /* ---------- marco de selección: esquinas rojas + huella ---------- */
   const footMat = new B.StandardMaterial('edSelFoot', scene); footMat.emissiveColor = RJ; footMat.disableLighting = true; footMat.alpha = .13; footMat.zOffset = -2; footMat.backFaceCulling = false;
   const marcoNodo = new B.TransformNode('edMarco', scene); marcoNodo.rotationQuaternion = B.Quaternion.Identity();
@@ -616,6 +618,8 @@ export function crearEditor(G){
     else if (k === 'v') E.setTool('sel'); else if (k === 'g') E.setTool('girar'); else if (k === 'p') E.setTool(G.esc && E.herr.pisoesc ? 'pisoesc' : 'pintar');
     else if (k === 'd' && E.andenes) E.andenes.usar('pdoor'); else if (k === 'c' && E.andenes) E.andenes.usar('dock');
     else if (k === 'l') bus.emit('editor:tab', { tab:'seleccion' });
+    else if (k === 'b' && E.herr.borrar) E.setTool(E.tool === 'borrar' ? 'sel' : 'borrar');
+    else if (k === 'o' && E.herr.lazo) E.setTool(E.tool === 'lazo' ? 'sel' : 'lazo');
     else if (k === 'a' && E.agregar === null && E.tool !== 'agregar') bus.emit('editor:catalogo', {});   // la interfaz abre el catálogo
   });
 
@@ -647,6 +651,7 @@ export function crearEditor(G){
   E.personasEd = paso('personas', () => crearPersonasEd(G, E, X));
   E.pisoEsc = paso('piso del escenario', () => crearPisoEsc(G, E, X));
   E.miniaturas = paso('miniaturas', () => crearMiniaturas(G, E, X));
+  E.borrador = paso('borrador', () => crearBorrador(G, E));     // revisión 21-dic: pincel y lazo para borrar, lazo para seleccionar
   // integración F3: «Regresar layout al plano» desde la pestaña Escenario de Ingeniería (con aviso y Deshacer)
   E.regresarAlPlano = () => { const antes = E.layout?.regresarTodo?.(); if (antes) E.avisar('Layout regresado al plano', false, () => E.layout.volver(antes)); return antes; };
   bus.on('vista', () => marcoExtras());

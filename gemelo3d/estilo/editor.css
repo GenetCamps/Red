@@ -141,6 +141,8 @@ body.rd-ro .rd-hd-tabs [data-v="editor"]{display:none!important}
 .rd-dz-tools button[aria-pressed="true"]{border-color:var(--rojo,#E1262D);background:rgba(225,38,45,.16)}
 .rd-dz-tools button:disabled{opacity:.5;cursor:default}
 .rd-dz-seg .rd-btn{font-size:11.5px;padding:0 4px}
+.rd-dz-seg{flex-wrap:wrap;gap:4px 0}
+.rd-dz-seg .rd-btn{flex:1 1 30%;min-width:0;white-space:nowrap}
 .rd-dz-card{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--rojo,#E1262D);border-radius:8px}
 .rd-dz-lista{display:flex;flex-wrap:wrap;gap:4px;max-height:160px;overflow:auto}
 .rd-dz-lista .rd-btn{height:26px;font-size:11.5px;padding:0 8px}
@@ -192,3 +194,15 @@ body.rd-ro .rd-hd-tabs [data-v="editor"]{display:none!important}
 .rd-pz-tools button{padding:7px 4px}
 .rd-ed-sw2{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:2px;vertical-align:-1px;border:1px solid rgba(255,255,255,.25)}
 .rd-pal button small,.rd-seg small{opacity:.7;font-size:10.5px;margin-left:2px}
+/* borrador (revisión 21-dic): barra abajo con pincel / lazo, tamaño y qué borra */
+.rd-ed-borra{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:59;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;max-width:min(940px,calc(100vw - 32px));padding:8px 10px;border-radius:10px;background:rgba(17,21,26,.95);color:#e7ebef;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08)}
+.rd-ed-borra[hidden]{display:none}
+.rd-ed-borra>b{color:#ff5a5f;font-weight:700}
+.rd-ed-borra .rd-seg{background:rgba(255,255,255,.08)}
+.rd-ed-borra .rd-btn{height:28px;padding:0 10px;background:transparent;color:#e7ebef;border:0}
+.rd-ed-borra .rd-btn--on{background:#e1262d;color:#fff}
+.rd-ed-borra-q{display:flex;flex-wrap:wrap;gap:4px}
+.rd-ed-borra .rd-chip{height:26px;color:#e7ebef;border-color:rgba(255,255,255,.18);background:transparent}
+.rd-ed-borra .rd-chip[aria-pressed=true]{background:#e7ebef;color:#11151a;border-color:#e7ebef}
+.rd-ed-borra>.rd-btn:last-child{border:1px solid rgba(255,255,255,.18)}
+@media (pointer:fine){.rd-ed-borra .rd-btn,.rd-ed-borra .rd-chip{min-height:0;font-size:12px}.rd-ed-borra .rd-chip{padding:0 8px}}

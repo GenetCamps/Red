@@ -83,3 +83,84 @@ export function armarCajas(B, scene, nombre, partes, padre){
   if (vd.positions.length) { const m = new B.Mesh(nombre, scene); vd.applyToMesh(m); m.material = M.base; m.parent = padre; m.receiveShadows = true; mallas.unshift(m); }
   return mallas;
 }
+
+/* ---------- pisos sin encimar y caminos (revisión del editor, 21-dic) ---------- */
+const sArea = pts => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+// quita puntos repetidos y en línea recta
+export function limpiarPoly(P, eps = 1e-4){
+  let Q = P.filter((p, i) => { const q = P[(i + P.length - 1) % P.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-3; });
+  for (let k = 0; k < 3 && Q.length > 3; k++) Q = Q.filter((p, i) => { const a = Q[(i + Q.length - 1) % Q.length], b = Q[(i + 1) % Q.length]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > eps; });
+  return Q;
+}
+// corta P con el semiplano lado(p) >= 0 (Sutherland–Hodgman, un solo borde)
+function cortarMedio(P, lado){
+  const out = [];
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], da = lado(a), db = lado(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+  return out;
+}
+const esConvexo = K => { let s = 0; for (let i = 0; i < K.length; i++) { const a = K[i], b = K[(i + 1) % K.length], c = K[(i + 2) % K.length], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+  if (Math.abs(z) < 1e-9) continue; if (!s) s = Math.sign(z); else if (Math.sign(z) !== s) return false; } return true; };
+// el cortador en partes convexas (en sentido antihorario)
+function convexas(C){
+  const K = limpiarPoly(C); if (K.length < 3) return [];
+  const ccw = P => sArea(P) < 0 ? P.slice().reverse() : P;
+  if (esConvexo(K)) return [ccw(K)];
+  const t = triangular(K), out = []; for (let i = 0; i < t.length; i += 3) out.push(ccw([K[t[i]], K[t[i + 1]], K[t[i + 2]]])); return out;
+}
+// A menos un polígono convexo K (antihorario): piezas que no se enciman
+function menosConvexo(A, K){
+  const out = []; let resto = A;
+  for (let i = 0; i < K.length && resto.length > 2; i++) { const a = K[i], b = K[(i + 1) % K.length], dx = b[0] - a[0], dz = b[1] - a[1];
+    const dentro = p => dx * (p[1] - a[1]) - dz * (p[0] - a[0]);
+    const fuera = cortarMedio(resto, p => -dentro(p)); if (fuera.length > 2) out.push(fuera);
+    resto = cortarMedio(resto, dentro); }
+  return out;
+}
+const bb = P => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } return { x0, z0, x1, z1 }; };
+export const seTocan = (A, C) => { const a = bb(A), c = bb(C); return a.x0 < c.x1 - 1e-6 && c.x0 < a.x1 - 1e-6 && a.z0 < c.z1 - 1e-6 && c.z0 < a.z1 - 1e-6; };
+// A − C → lista de polígonos (null si C no toca a A). minArea: se tiran las astillas
+export function restarPoly(A, C, minArea = .05){
+  if (!seTocan(A, C)) return null;
+  let piezas = [A];
+  for (const K of convexas(C)) piezas = piezas.flatMap(P => menosConvexo(P, K));
+  piezas = piezas.map(P => limpiarPoly(P)).filter(P => P.length > 2 && Math.abs(sArea(P)) >= minArea);
+  const igual = piezas.length === 1 && Math.abs(Math.abs(sArea(piezas[0])) - Math.abs(sArea(A))) < 1e-3;
+  return igual ? null : piezas;
+}
+// línea abierta menos C: los tramos que quedan afuera (Cyrus–Beck contra cada parte convexa)
+export function restarLinea(L, C){
+  if (!seTocan(L, C) && L.length) { const a = bb(L), c = bb(C); if (a.x1 < c.x0 || c.x1 < a.x0 || a.z1 < c.z0 || c.z1 < a.z0) return null; }
+  let segs = []; for (let i = 1; i < L.length; i++) segs.push([L[i - 1], L[i]]);
+  const n0 = segs.length;
+  for (const K of convexas(C)) segs = segs.flatMap(([p, q]) => {
+    let t0 = 0, t1 = 1; const d = [q[0] - p[0], q[1] - p[1]];
+    for (let i = 0; i < K.length; i++) { const a = K[i], b = K[(i + 1) % K.length], nx = -(b[1] - a[1]), nz = b[0] - a[0];   // normal hacia adentro (antihorario)
+      const num = nx * (p[0] - a[0]) + nz * (p[1] - a[1]), den = nx * d[0] + nz * d[1];
+      if (Math.abs(den) < 1e-12) { if (num < 0) return [[p, q]]; continue; }
+      const t = -num / den; if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t0 >= t1) return [[p, q]]; }
+    const P = t => [p[0] + d[0] * t, p[1] + d[1] * t], out = [];
+    if (t0 > 1e-6) out.push([p, P(t0)]); if (t1 < 1 - 1e-6) out.push([P(t1), q]); return out; });
+  if (segs.length === n0 && segs.every((s, i) => s[0] === L[i] && s[1] === L[i + 1])) return null;
+  // une los tramos seguidos en líneas
+  const lineas = []; for (const [p, q] of segs) { if (Math.hypot(q[0] - p[0], q[1] - p[1]) < .05) continue; const u = lineas[lineas.length - 1];
+    if (u && Math.hypot(u[u.length - 1][0] - p[0], u[u.length - 1][1] - p[1]) < 1e-6) u.push(q); else lineas.push([p, q]); }
+  return lineas;
+}
+// línea paralela a una polilínea, a distancia d (izquierda +), con esquinas a inglete (tope 3×)
+export function paralela(L, d){
+  const n = L.length, out = []; if (n < 2) return L.slice();
+  const nor = i => { const a = L[i], b = L[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+  for (let i = 0; i < n; i++) {
+    if (i === 0) { const m = nor(0); out.push([L[0][0] + m[0] * d, L[0][1] + m[1] * d]); continue; }
+    if (i === n - 1) { const m = nor(n - 2); out.push([L[i][0] + m[0] * d, L[i][1] + m[1] * d]); continue; }
+    const a = nor(i - 1), b = nor(i); let m = [a[0] + b[0], a[1] + b[1]]; const lm = Math.hypot(m[0], m[1]);
+    if (lm < 1e-6) m = a; else m = [m[0] / lm, m[1] / lm];
+    const k = Math.min(3, 1 / Math.max(.2, m[0] * a[0] + m[1] * a[1]));
+    out.push([L[i][0] + m[0] * d * k, L[i][1] + m[1] * d * k]);
+  }
+  return out;
+}
+// camino de ancho w sobre el eje: un solo polígono limpio (orilla izquierda y regreso por la derecha)
+export const caminoPoly = (eje, w) => { const a = paralela(eje, w / 2), b = paralela(eje, -w / 2); return limpiarPoly([...a, ...b.reverse()]); };

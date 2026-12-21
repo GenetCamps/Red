@@ -8,6 +8,7 @@
 // Dibujo: el muro original se apaga con el gancho de catalogo/nave.js (G.nave.metadata.murosInt.ocultar(i, si)) y el muro
 // cambiado se dibuja aparte.
 import { dSeg } from './geo.js';
+import { huecosEn, firmaPuertas, tramos } from './huecos.js';
 import { caja, uvEsc, MAT } from '../catalogo/materiales.js';
 import { refrescarSombra } from '../nucleo/escena.js';
 import { esc } from '../ui/util.js';
@@ -53,19 +54,29 @@ export function crearMurosInt(G, E, LY){
 
   /* ---------- dibujo de los muros cambiados ---------- */
   const sg = () => G.ctx?.sg;
+  // con puerta: tramos sólidos y dintel sobre el hueco (huecos.js)
   function armar(w){
     const g = new B.TransformNode('mi_' + w.i, scene); g.parent = nodo;
     const a = w.de, b = w.a, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < .05) return;
-    const ang = Math.atan2(dx, dz), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, y = yD(mx, mz), h = w.alto;
+    const ang = Math.atan2(dx, dz), ux = dx / L, uz = dz / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, y = yD(mx, mz), h = w.alto;
     const meter = m => { m.isPickable = false; m.receiveShadows = true; try { sg()?.addShadowCaster(m); } catch (e) { /* sin sombra */ } return m; };
-    if (w.t === 'barandal') { const pm = MAT.satin, n = Math.max(1, Math.round(L / 1.5));
-      meter(caja(g, pm, '#f2c200', mx, y + h - .025, mz, .05, .05, L, ang)); meter(caja(g, pm, '#f2c200', mx, y + h * .5 - .025, mz, .05, .05, L, ang));
-      for (let k = 0; k <= n; k++) meter(caja(g, pm, '#f2c200', a[0] + dx * k / n, y, a[1] + dz * k / n, .06, h, .06)); return; }
-    const dry = w.t === 'drywall', m = caja(g, dry ? MAT.mate : MAT.block, dry ? '#e9e7e2' : '#ffffff', mx, y, mz, dry ? .12 : .2, h, L, ang);
-    if (!dry) uvEsc(m, L / 1.6, h / .8); meter(m);
+    const P = s => [a[0] + ux * s, a[1] + uz * s], TR = tramos(L, huecosEn(G, a, b), h);
+    if (w.t === 'barandal') { const pm = MAT.satin;
+      for (const t of TR) { if (t.y0 > 0) continue; const c = P((t.s0 + t.s1) / 2), len = t.s1 - t.s0, n = Math.max(1, Math.round(len / 1.5));
+        meter(caja(g, pm, '#f2c200', c[0], y + h - .025, c[1], .05, .05, len, ang)); meter(caja(g, pm, '#f2c200', c[0], y + h * .5 - .025, c[1], .05, .05, len, ang));
+        for (let k = 0; k <= n; k++) { const q = P(t.s0 + len * k / n); meter(caja(g, pm, '#f2c200', q[0], y, q[1], .06, h, .06)); } }
+      return; }
+    const dry = w.t === 'drywall';
+    for (const t of TR) { const c = P((t.s0 + t.s1) / 2), len = t.s1 - t.s0, hh = t.y1 - t.y0;
+      const m = caja(g, dry ? MAT.mate : MAT.block, dry ? '#e9e7e2' : '#ffffff', c[0], y + t.y0, c[1], dry ? .12 : .2, hh, len, ang);
+      if (!dry) uvEsc(m, len / 1.6, hh / .8); meter(m); }
   }
+  // muro del plano con una puerta, cortina o andén encima: se dibuja aparte con su hueco
+  const conPuerta = i => { const w = muro(i); return !!w && huecosEn(G, w.de, w.a).length > 0; };
+  let firmaP = '';
   function aplicar(){
-    const tocados = base.map((_, i) => i).filter(cambiado), f = tocados.join(',');
+    firmaP = firmaPuertas(G);
+    const tocados = base.map((_, i) => i).filter(i => cambiado(i) || conPuerta(i)), f = tocados.join(',');
     if (f !== firma) { try { ocultarOriginales(tocados); } catch (e) { console.warn('[editor] muros del plano: no se pudo ocultar el original', e); } firma = f; }
     nodo.getChildren().slice().forEach(c => c.dispose());
     for (const i of tocados) { const w = muro(i); if (w) try { armar(w); } catch (e) { console.warn('[editor] muro del plano', i, e); } }
@@ -166,7 +177,11 @@ export function crearMurosInt(G, E, LY){
   G.bus.on('layout:aplicado', () => { S.sel = null; S.arr = null; aplicar(); });
   G.bus.on('esc:cargado', () => { S.sel = null; S.arr = null; aplicar(); });
   G.bus.on('editor:tool', () => dibujarSel());
-  if (datos()) aplicar();
-  return { hay:true, pick, sel, get actual(){ return S.sel; }, down, move, up, borrar, esc:() => { if (S.sel == null) return false; sel(null); return true; },
+  const revisarPuertas = () => { if (firmaPuertas(G) !== firmaP) aplicar(); };
+  G.bus.on('esc:cambio', revisarPuertas); G.bus.on('nave:huecos', revisarPuertas);
+  if (datos() || base.some((_, i) => conPuerta(i))) aplicar(); else firmaP = firmaPuertas(G);
+  // borrador: quita varios muros de una vez → SCN.mi nuevo (o null); lo aplica quien lo llama (un solo deshacer)
+  const quitarVarios = is => { const m = structuredClone(datos() || { mod:{}, del:[] }); for (const i of is) { m.del.push(+i); delete m.mod[i]; } return limpio(m); };
+  return { hay:true, n:base.length, quitarVarios, pick, sel, get actual(){ return S.sel; }, down, move, up, borrar, esc:() => { if (S.sel == null) return false; sel(null); return true; },
     tarjeta, clic, cambio, aplicar, resumen, dibujarSel, muro, estado:S };
 }

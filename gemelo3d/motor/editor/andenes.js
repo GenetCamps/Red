@@ -30,8 +30,11 @@ export function crearAndenes(G, E, X){
     for (const e of nave.edificios || []) if (!e.prop && Array.isArray(e.poly)) { const ab = new Set(e.sinMuro || []); e.poly.forEach((p, i) => { if (!ab.has(i)) L.push({ a:p, b:e.poly[(i + 1) % e.poly.length], ext:true }); }); }
     for (const mu of nave.muros || []) if (mu.de && mu.a) L.push({ a:mu.de, b:mu.a, ext:true });
     if (!(nave.edificios || []).length && !(nave.muros || []).length && isFinite(nave.x0)) { const { x0, z0, x1, z1 } = nave; [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]].forEach(([a, b]) => L.push({ a, b, ext:true })); }
-    for (const w of nave.murosInt || []) if (w.de && w.a && w.t !== 'barandal') L.push({ a:w.de, b:w.a });
-    for (const d of scn()?.dz || []) if (d.k === 'muro' && d.a && d.b && d.t !== 'barandal' && d.t !== 'malla') L.push({ a:d.a, b:d.b });
+    // muros interiores del plano como quedan en el escenario (movidos o quitados en Diseñar) y todos los muros de Diseñar:
+    // también malla, mampara y barandal (una reja o puerta en la malla abre su hueco, ver huecos.js)
+    const MI = E.disenar?.mi;
+    (nave.murosInt || []).forEach((w, i) => { const q = MI?.hay && MI.muro ? MI.muro(i) : (w.de && w.a ? { de:w.de, a:w.a } : null); if (q?.de && q?.a) L.push({ a:q.de, b:q.a }); });
+    for (const d of scn()?.dz || []) if (d.k === 'muro' && d.a && d.b) L.push({ a:d.a, b:d.b });
     return L;
   }
   // muro más cercano a g (a ≤ 4 m): punto sobre el muro, tangente y giro (su +z local mira hacia afuera)

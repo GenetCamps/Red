@@ -7,6 +7,7 @@ const HERR = [
   ['sel', 'V', 'Mover'], ['girar', 'G', 'Girar'], ['agregar', 'A', 'Agregar'],
   ['muro', 'W', 'Muro'], ['puerta:pdoor', 'D', 'Puerta'], ['puerta:dock', 'C', 'Cortina'],
   ['pintar', 'P', 'Piso'], ['medir', 'M', 'Medir'], ['alinear', 'L', 'Alinear'],
+  ['lazo', 'O', 'Lazo'], ['borrar', 'B', 'Borrar'],
 ];
 const TABS = [['catalogo', 'Catálogo'], ['seleccion', 'Selección'], ['piso', 'Piso'], ['5s', '5S'], ['disenar', 'Diseñar'], ['cambios', 'Cambios']];
 const IMAN = [[0, 'Libre'], [0.05, '5 cm'], [0.1, '10 cm'], [0.5, '50 cm'], [1, '1 m']];
