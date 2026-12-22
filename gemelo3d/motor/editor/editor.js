@@ -328,7 +328,9 @@ export function crearEditor(G){
     poner(despues); push('girar', os[0], `Girar ${os.length} objetos`, () => poner(antes), () => poner(despues)); return true; };
   E.renombrar = (o = E.sel, n) => { n = String(n ?? '').trim(); if (!o || !n || n === o.n) return false;
     if (!enEditor()) { toast('Cambia a la vista Editor para renombrar'); return false; }
-    if (o.sup) return false; const a = o.n; o.n = n; push('propiedad', o, `Renombrar «${a}» a «${n}»`, () => { o.n = a; }, () => { o.n = n; }); return true; };
+    if (o.sup) return false; const a = o.n, poner = v => { if (!E.layout?.setNom?.(o, { n:v })) o.n = v; }; poner(n); push('propiedad', o, `Renombrar «${a}» a «${n}»`, () => poner(a), () => poner(n)); return true; };
+  // 22-dic: nombre y capa quedan en el escenario (layout.js · SCN.nom)
+  E.cambiarCapa = (o, capa, desc) => { if (!o || !capa || capa === o.capa || o.sup || o.runner) return false; const a = o.capa; return E.propiedad(o, desc || 'Cambiar capa de ' + o.n, v => { if (!E.layout?.setNom?.(o, { capa:v })) o.capa = v; }, a, capa); };
   // cambia una propiedad simple con deshacer (capa, uniforme, opciones del andén…)
   E.propiedad = (o, desc, aplicar, antes, despues) => { if (!enEditor()) { toast('Cambia a la vista Editor para editar'); return false; }
     aplicar(despues); push('propiedad', o, desc, () => aplicar(antes), () => aplicar(despues)); return true; };

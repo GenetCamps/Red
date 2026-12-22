@@ -3,6 +3,7 @@
 //   SCN.dels = [gid, …]
 //   SCN.adds = [{ id:'x…', src:gid | '@mesa' | '@u_…', p:[x, z], a, prm? }]   (rot = rot0 de la fuente − a; '@…' gira desde 0)
 //   SCN.opc[gid] = '#color'          (uniforme por persona)
+//   SCN.nom[gid | id] = { n?, capa? } (nombre o capa que cambió el usuario; en los agregados va en ad.nom)
 // Un agregado que solo existe en Babylon (tipo del catálogo nuevo sin fuente en el plano) se guarda con src '@b:<tipo>', tipo y pb;
 // el gemelo actual lo ignora (no hay PRM_T con ese nombre) y lo conserva al guardar.
 // El escenario lo da el agente 1 (G.esc.scn, G.esc.cambio, evento esc:cargado); sin él se usa uno local en este navegador.
@@ -93,6 +94,7 @@ export function crearLayout(G, E, X){
     if (o && o !== null && !o.node) return null;
     if (!o) return null;
     o.fuente = 'manual'; o.scnAdd = ad; o.rot0Src = rotFuente(ad.src);
+    if (ad.nom) ponerNom(o, ad.nom);
     let x = +ad.p[0] || 0, z = +ad.p[1] || 0, r = o.rot0Src - (+ad.a || 0);
     if (Array.isArray(off)) { x += +off[0] || 0; z += +off[1] || 0; r -= +off[2] || 0; }
     G.registrar(o); ponerPose(o, x, z, r); agregados.set(o.id, o);
@@ -109,13 +111,49 @@ export function crearLayout(G, E, X){
   // copia de un objeto del plano (o de un agregado) como agregado nuevo, ya registrado y en su lugar
   L.agregarCopia = (src, x, z, rot, extra = {}) => {
     const fuente = L.fuenteDe(src); if (!fuente) return null;
-    const ad = { id:L.nuevoId(), src:fuente, p:[r3(x), r3(z)], a:0, ...(src.scnAdd?.prm ? { prm:structuredClone(src.scnAdd.prm) } : {}), ...(src.scnAdd?.tipo ? { tipo:src.scnAdd.tipo, pb:structuredClone(src.scnAdd.pb || {}) } : {}), ...extra };
+    const ad = { id:L.nuevoId(), src:fuente, p:[r3(x), r3(z)], a:0, ...(src.scnAdd?.prm ? { prm:structuredClone(src.scnAdd.prm) } : {}), ...(nomDe(src) ? { nom:{ ...nomDe(src) } } : {}), ...(src.scnAdd?.tipo ? { tipo:src.scnAdd.tipo, pb:structuredClone(src.scnAdd.pb || {}) } : {}), ...extra };
     ad.a = r4(norm(rotFuente(fuente) - rot));
     return crearAgregado(ad, null);
   };
   L.mostrarObj = o => { if (!G.OBJ.has(o.id)) mostrar(o); };
   L.ocultarObj = o => { if (G.OBJ.has(o.id)) ocultar(o); };
   L.rearmarPieza = o => { if (!o?.rearmar) return; const sel = E.sel === o; o.rearmar(); if (sel) E.seleccionar(o, true); };
+
+  /* ---------- 22-dic · nombre y capa (SCN.nom[llave] = { n, capa }; agregados: ad.nom) ----------
+     Antes solo cambiaban en pantalla y se perdían al recargar. Se guarda solo lo distinto a lo original: al deshacer no queda rastro. */
+  const nombrados = new Set();      // objetos que no son agregados y traen nombre o capa del escenario
+  const nomDe = o => !o ? null : o.scnAdd ? o.scnAdd.nom || null : (L.scn()?.nom || {})[L.llave(o)] || null;
+  function ponerCapa(o, v){
+    if (!v || o.capa === v) return;
+    if (o._agrupado) G.lotes?.sacar?.(o);                    // sale del lote de su capa anterior
+    o.capa = v; const ve = G.ui?.capas?.prendida ? G.ui.capas.prendida(v) : true;
+    if (G.OBJ.has(o.id)) o.node?.setEnabled?.(ve);
+    if (o._lote && E.sel !== o) G.lotes?.meter?.(o);         // de vuelta en su capa original regresa a su lote
+    G.bus.emit('obj:capa', { obj:o });
+  }
+  function ponerNom(o, v){
+    if (!o._nom0) o._nom0 = { n:o.n, capa:o.capa };
+    const n = v?.n ?? o._nom0.n; if (o.n !== n) o.n = n;
+    ponerCapa(o, v?.capa ?? o._nom0.capa);
+    if (!o.scnAdd) { if (v && (v.n != null || v.capa != null)) nombrados.add(o); else nombrados.delete(o); }
+  }
+  // cambios = { n } o { capa }. Los vehículos con ruta guardan su nombre en su runner.
+  L.setNom = (o, cambios) => {
+    if (ro() || !o) return false;
+    if (o.runner) { if (cambios.n == null) return false; o.runner.def.name = cambios.n; L.guardar('runners'); return true; }
+    if (!o._nom0) o._nom0 = { n:o.n, capa:o.capa };
+    const v = { ...(nomDe(o) || {}), ...cambios }; for (const k of ['n', 'capa']) if (v[k] == null || v[k] === o._nom0[k]) delete v[k];
+    const hay = Object.keys(v).length > 0; ponerNom(o, hay ? v : null);
+    if (o.scnAdd) { if (hay) o.scnAdd.nom = v; else delete o.scnAdd.nom; }
+    else { const s = L.scn(), k = L.llave(o); if (hay) (s.nom = s.nom || {})[k] = v; else if (s.nom) { delete s.nom[k]; if (!Object.keys(s.nom).length) delete s.nom; } }
+    L.guardar('nom'); return true;
+  };
+  function aplicarNombres(scn){
+    for (const o of [...nombrados]) ponerNom(o, null);
+    for (const [k, v] of Object.entries(scn.nom || {})) { const o = baseDe(k)?.o || G.OBJ.get(k); if (o && !o.runner && v && typeof v === 'object') ponerNom(o, v); }
+  }
+  // lo que se da de alta después (andenes del escenario, tarimas de un rack que se abre…)
+  G.bus.on('obj:alta', ({ obj }) => { const N = L.scn()?.nom; if (!N || !obj || obj.scnAdd || obj.runner) return; const v = N[L.llave(obj)]; if (v && !nombrados.has(obj)) ponerNom(obj, v); });
 
   /* ---------- colores de uniforme ---------- */
   const ROLES = () => Object.entries(PER.UNIFORMES || {});
@@ -246,6 +284,7 @@ export function crearLayout(G, E, X){
     for (const k of scn.dels || []) { const b = baseDe(String(k)); if (b && G.OBJ.has(b.o.id)) { ocultar(b.o); nd++; } }
     for (const ad of scn.adds || []) if (crearAgregado(ad, moves[ad.id])) na++;
     for (const [k, c] of Object.entries(scn.opc || {})) { const b = baseDe(k); if (b?.o?.tipo === 'monito' && c) pintarColor(b.o, c); }
+    aplicarNombres(scn);
     if (historial) E.limpiarHistorial?.();
     L.ultimo = { moves:nm, dels:nd, adds:na, movesTot:Object.keys(moves).length, delsTot:(scn.dels || []).length, addsTot:(scn.adds || []).length };
     G.bus.emit('layout:aplicado', { scn, ...L.ultimo });
@@ -305,7 +344,7 @@ export function crearLayout(G, E, X){
     return E.accion('agregar', o, 'Restaurar ' + o.n, () => mostrar(o), () => ocultar(o)); };
   // «Regresar layout al plano»: moves, adds y dels vacíos (el aviso ofrece deshacer)
   // F4: también medidas (dim), personas (per), andenes (an) y recorridos (rec)
-  const EXTRA = ['dim', 'per', 'an', 'rec', 'deco'];
+  const EXTRA = ['dim', 'per', 'an', 'rec', 'deco', 'nom'];
   L.regresarTodo = () => {
     if (ro()) return null; const s = L.scn(), antes = { moves:s.moves || {}, adds:s.adds || [], dels:s.dels || [] };
     for (const k of EXTRA) if (s[k] !== undefined) { antes[k] = s[k]; delete s[k]; }

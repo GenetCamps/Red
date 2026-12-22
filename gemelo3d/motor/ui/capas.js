@@ -76,7 +76,7 @@ export function crearCapas(G){
   G.bus.on('recorridos:piso', () => pintarTodo());
   // los conteos cambian cuando la simulación da de alta o de baja runners (y con el escenario)
   let tConteo = 0; const recontar = () => { clearTimeout(tConteo); tConteo = setTimeout(() => pintarTodo(), 150); };
-  for (const ev of ['runner:alta', 'runner:baja', 'layout:aplicado']) G.bus.on(ev, recontar);
+  for (const ev of ['runner:alta', 'runner:baja', 'layout:aplicado', 'obj:capa']) G.bus.on(ev, recontar);
 
   function pintar(el){
     poner(el, ...lista().map(c => {

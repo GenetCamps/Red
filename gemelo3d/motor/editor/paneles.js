@@ -205,7 +205,8 @@ export function instalarPaneles(E, G, X){
       const nom = campo('n');
       nom?.addEventListener('change', () => { if (!E.renombrar(o, nom.value)) nom.value = o.n; });
       nom?.addEventListener('keydown', e => { if (e.key === 'Enter') nom.blur(); if (e.key === 'Escape') { nom.value = o.n; nom.blur(); } });
-      campo('capa')?.addEventListener('change', e => { const a = o.capa, b = e.target.value; E.propiedad(o, `Cambiar capa de ${o.n} a ${nombreCapa(b)}`, v => { o.capa = v; }, a, b); });
+      campo('capa')?.addEventListener('change', e => { const b = e.target.value; E.cambiarCapa(o, b, `Cambiar capa de ${o.n} a ${nombreCapa(b)}`);
+        if (G.ui?.capas?.prendida && !G.ui.capas.prendida(b)) G.toast?.(`${o.n} quedó en ${nombreCapa(b)}, que está apagada en Capas`); });
       el.querySelectorAll('[data-cortina]').forEach(b => b.onclick = () => { const a = o.objetivo ?? 0, v = +b.dataset.cortina; if (a === v) return;
         const n = CORTINA.find(c => c[0] === v)[1].toLowerCase(); E.propiedad(o, `Cortina de ${o.n}: ${n}`, x => { o.objetivo = x; }, a, v); });
       el.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { const k = b.dataset.op, a = b.getAttribute('aria-checked') === 'true', v = !a;

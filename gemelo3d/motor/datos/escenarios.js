@@ -21,6 +21,7 @@ const SOLO_NUEVO = [
   ['mi', 'muros del plano', s => s.mi],
   ['sfP', 'piso del plano quitado', s => s.sf?.plano],
   ['deco', 'cajas y tarimas sueltas borradas', s => s.deco],
+  ['nom', 'nombre o capa de equipos', s => { const a = (Array.isArray(s.adds) ? s.adds : []).filter(x => x?.nom).map(x => [x.id, x.nom]); return s.nom || a.length ? { nom:s.nom || null, a } : null; }],
   ['@b', 'equipos o personas nuevos del catálogo', s => (Array.isArray(s.adds) ? s.adds : []).filter(a => /^@b:/.test(String(a?.src || '')))],
   ['dzT', 'muros de tablaroca o barandal (en el gemelo actual salen como block)', s => (Array.isArray(s.dz) ? s.dz : []).filter(d => d?.k === 'muro' && (d.t === 'drywall' || d.t === 'barandal'))],
 ];
