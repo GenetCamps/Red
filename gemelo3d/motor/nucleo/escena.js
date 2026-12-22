@@ -271,8 +271,14 @@ export function materialesFijos(G){
   for (const F of G.lotes?.fusion?.values?.() || []) agregar(F.mat);
   for (const o of G.OBJ.values()) { if (NO_CONGELAR.has(o.tipo) || o.runner || o.camina) continue;
     for (const m of o.meshes || []) agregar(m.sourceMesh ? m.sourceMesh.material : m.material); }
+  for (const mt of ctx.matsExtra || []) agregar(mt);
   ctx.matsFijos = set; return set;
 }
+// 21-dic · material fijo que no es de un objeto del catálogo (decorado de P6-7): se congela junto con los demás, para que también se
+// descongele al cambiar la calidad. Congelado por su cuenta, su malla dejaba de dibujarse al pasar a Baja (sin sombras).
+export function materialFijo(ctx, mt){ (ctx.matsExtra ||= new Set()).add(mt); if (mt.needAlphaBlending?.() || !ctx.matsFijos) return;
+  ctx.matsFijos.add(mt); if (F6_REND && !ctx._motivosMat?.size) mt.freeze(); }
+export function soltarMaterial(ctx, mt){ ctx.matsExtra?.delete(mt); ctx.matsFijos?.delete(mt); }
 // motivos activos para tenerlos descongelados (calidad, corte…); sin motivos se congelan
 export function congelarMateriales(ctx, motivo, descongelar){
   if (!F6_REND) return;

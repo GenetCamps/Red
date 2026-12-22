@@ -373,10 +373,11 @@ export function crearEditor(G){
     if (o.tipo === 'anden' && E.andenes && enEditor()) return E.andenes.borrar(o);
     if (!enEditor()) { toast('Cambia a la vista Editor para quitar cosas'); return false; }
     if (o.sup) { const it = o.sup, P = piso(); if (it.base) { toast('La superficie base cubre toda la nave: cámbiale el tipo en lugar de quitarla'); return false; }
+      if (G.esc && E.pisoEsc) { E.seleccionar(null); return E.pisoEsc.quitarDelPlano(it); }      // 22-dic: se guarda en el escenario
       const i = P.quitar(it); E.seleccionar(null);
       push('piso', null, 'Quitar ' + nombrePiso(it).toLowerCase(), () => P.insertar(it, i), () => P.quitar(it)); return true; }
-    const os = E.seleccionados().filter(q => !(q.fijo || q.noBorrar || TIPOS_SIN_MOVER[q.tipo]));
-    if (!os.length) { toast(o.fijo && o.fijoMsg ? o.fijoMsg : TIPOS_SIN_MOVER[o.tipo] || 'Este elemento no se puede borrar'); return false; }
+    const os = E.seleccionados().filter(q => !(q.noBorrar || q.tipo === 'anden' || TIPOS_SIN_MOVER[q.tipo] || q.fijo));
+    if (!os.length) { toast(o.fijo && E.layout?.esBase?.(o) ? 'Este elemento es fijo del plano: para quitarlo usa el Borrador (tecla B)' : o.fijo && o.fijoMsg ? o.fijoMsg : TIPOS_SIN_MOVER[o.tipo] || 'Este elemento no se puede borrar'); return false; }
     os.forEach(ocultar); E.seleccionar(null);
     const desc = os.length > 1 ? `Eliminar ${os.length} objetos` : 'Eliminar ' + os[0].n;
     push('borrar', os[0], desc, () => os.forEach(mostrar), () => os.forEach(ocultar)); avisar(`${os.length} objeto${os.length === 1 ? '' : 's'} eliminado${os.length === 1 ? '' : 's'}`, true); return true; };

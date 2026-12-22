@@ -88,15 +88,20 @@ export function armarNave(ctx, nave, andenes = []){
   // cambiaron y junta todo sin crear una malla por pieza (P4: ~100 cajas y 2 juntas, 110–220 ms → ver notas_tecnico_f7.md).
   const porGeo = juntar && F7_TEC, cacheTramo = new Map(); let piezasGeo = null;
   const UNO = new B.Vector3(1, 1, 1);
+  // 21-dic · textura de cada pieza con la densidad del muro completo: el dintel y la parte de abajo de un hueco se ven igual que el
+  // muro de al lado (antes la textura se estiraba en las piezas cortas y quedaba un parche con rayas). Un muro sin huecos no cambia.
+  let refMuro = null;
+  const escUV = (rib, len, h) => { const l0 = refMuro?.len || len, h0 = refMuro ? Math.max(.01, rib ? refMuro.Hm - hb : Math.min(hb, refMuro.Hm)) : h;
+    return [(rib ? l0 / .9 : l0 / 1.6) * h / h0, (rib ? 1 : h0 / .8) * len / l0]; };
   const muroGeo = (x0, z0, x1, z1, y0, y1, mat, col, rib, grueso, len, ang) => {
     const h = y1 - y0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, vd = B.CreateBoxVertexData({ width:grueso, height:h, depth:len });
-    const su = rib ? len / .9 : len / 1.6, sv = rib ? 1 : h / .8; for (let i = 0; i < vd.uvs.length; i += 2) { vd.uvs[i] *= su; vd.uvs[i + 1] *= sv; }   // uvEsc
+    const [su, sv] = escUV(rib, len, h); for (let i = 0; i < vd.uvs.length; i += 2) { vd.uvs[i] *= su; vd.uvs[i + 1] *= sv; }   // uvEsc
     const c = Lin(col), n = vd.positions.length / 3, cs = new Float32Array(n * 4); for (let i = 0; i < n; i++) { cs[i * 4] = c.r; cs[i * 4 + 1] = c.g; cs[i * 4 + 2] = c.b; cs[i * 4 + 3] = 1; } vd.colors = cs;   // tint
     vd.transform(B.Matrix.Compose(UNO, ang ? B.Quaternion.RotationYawPitchRoll(ang, 0, 0) : B.Quaternion.Identity(), new B.Vector3(cx, y0 + yD(cx, cz) + h / 2, cz)));   // caja: centro y giro
     piezasGeo.push({ mat, vd, bajo:y0 < hb - .01 }); return null; };
   const muro = (x0, z0, x1, z1, y0, y1, mat, col, rib, grueso = t) => { if (y1 - y0 < .01) return null; const len = Math.hypot(x1 - x0, z1 - z0); if (len < .01) return null; const ang = Math.atan2(x1 - x0, z1 - z0);
     if (porGeo) return muroGeo(x0, z0, x1, z1, y0, y1, mat, col, rib, grueso, len, ang);
-    const m = caja(root, mat, col, (x0 + x1) / 2, y0 + yD((x0 + x1) / 2, (z0 + z1) / 2), (z0 + z1) / 2, grueso, y1 - y0, len, ang); uvEsc(m, rib ? len / .9 : len / 1.6, rib ? 1 : (y1 - y0) / .8); meter(m); if (!juntar) sg.addShadowCaster(m);
+    const m = caja(root, mat, col, (x0 + x1) / 2, y0 + yD((x0 + x1) / 2, (z0 + z1) / 2), (z0 + z1) / 2, grueso, y1 - y0, len, ang); uvEsc(m, ...escUV(rib, len, y1 - y0)); meter(m); if (!juntar) sg.addShadowCaster(m);
     (y0 < hb - .01 ? murosBajos : murosAltos).push(m); return m; };
   // block abajo y lámina arriba entre y0 y y1 (y0 > 0 solo sobre huecos)
   const franja = (P0, P1, y0, Hm = H) => {
@@ -107,7 +112,7 @@ export function armarNave(ctx, nave, andenes = []){
   const bajo = (P0, P1, y1) => { muro(P0[0], P0[1], P1[0], P1[1], 0, Math.min(hb, y1), MAT.block, '#ffffff'); if (y1 > hb) muro(P0[0], P0[1], P1[0], P1[1], hb, y1, MAT.panel, '#ffffff', 1); };
   let conCol = [], andenesH = andenes || [];      // tramos y sus huecos (columnas automáticas); andenes que abren hueco
   const levantar = (a, b, Hm, extra, adentro) => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .01) return;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .01) return; refMuro = { len, Hm };
     const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
     const huecos = [];
     for (const an of andenesH) { const s = sobreTramo(an.x, an.z, a, b); if (s && s.d <= TOL_ANDEN) { const D = HUECO[kDe(an)]; huecos.push({ c:s.t, w:an.ancho || D.w, h:an.alto || D.h, e:Math.max(0, +an.y || 0) }); } }

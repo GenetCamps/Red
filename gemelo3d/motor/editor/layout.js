@@ -305,7 +305,7 @@ export function crearLayout(G, E, X){
     return E.accion('agregar', o, 'Restaurar ' + o.n, () => mostrar(o), () => ocultar(o)); };
   // «Regresar layout al plano»: moves, adds y dels vacíos (el aviso ofrece deshacer)
   // F4: también medidas (dim), personas (per), andenes (an) y recorridos (rec)
-  const EXTRA = ['dim', 'per', 'an', 'rec'];
+  const EXTRA = ['dim', 'per', 'an', 'rec', 'deco'];
   L.regresarTodo = () => {
     if (ro()) return null; const s = L.scn(), antes = { moves:s.moves || {}, adds:s.adds || [], dels:s.dels || [] };
     for (const k of EXTRA) if (s[k] !== undefined) { antes[k] = s[k]; delete s[k]; }

@@ -19,6 +19,8 @@ const SOLO_NUEVO = [
   ['per', 'rol o postura de personas', s => s.per],
   ['rec', 'recorridos de personas', s => s.rec],
   ['mi', 'muros del plano', s => s.mi],
+  ['sfP', 'piso del plano quitado', s => s.sf?.plano],
+  ['deco', 'cajas y tarimas sueltas borradas', s => s.deco],
   ['@b', 'equipos o personas nuevos del catálogo', s => (Array.isArray(s.adds) ? s.adds : []).filter(a => /^@b:/.test(String(a?.src || '')))],
   ['dzT', 'muros de tablaroca o barandal (en el gemelo actual salen como block)', s => (Array.isArray(s.dz) ? s.dz : []).filter(d => d?.k === 'muro' && (d.t === 'drywall' || d.t === 'barandal'))],
 ];

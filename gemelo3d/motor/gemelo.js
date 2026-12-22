@@ -12,6 +12,7 @@ import { tickMonito } from './vida/personas.js';
 import { tickVehiculo } from './vida/flota.js';
 import { crearUI } from './ui/ui.js';
 import { crearPuente } from './datos/puente.js';
+import { ajustarAPuente } from './editor/puerta_puente.js';
 import { crearDatos } from './datos/base.js';
 import { crearAcceso, sinAcceso } from './datos/acceso.js';
 import { crearEscenarios } from './datos/escenarios.js';
@@ -152,11 +153,11 @@ async function main(){
     // Pendientes F3 (Editor F4): andenes y puertas del escenario (SCN.an = {add, mod, del}) abren su hueco en el muro de la nave
     const andenesEsc = () => { const an = G.esc?.scn?.an || {}, del = new Set(an.del || []), mod = an.mod || {};
       const L = (G.planta?.andenes || []).filter(a => !del.has(a.id)).map(a => (mod[a.id] ? { ...a, ...mod[a.id] } : a));
-      for (const a of an.add || []) if (a && isFinite(a.x) && isFinite(a.z)) L.push(a);
+      for (const a of an.add || []) if (a && isFinite(a.x) && isFinite(a.z)) L.push(ajustarAPuente(G, a));
       // 21-dic · hueco a la altura de la puerta: piso de su punto (puente / plataforma, G.alturaPiso) + su elevación − la base del muro
       // de la nave (que solo sube con el desnivel). Cortina del puente P6-7 en el muro de la Nave 6: 0 + 4.5 − 0 = 4.5 m.
       const D = G.altura?.desnivel, base = (x, z) => D && z < D.z ? D.h : 0;
-      return L.map(a => { const e = (+G.alturaPiso?.(+a.x, +a.z) || 0) + (+a.y || 0) - base(+a.z); return Math.abs(e - (+a.y || 0)) < .005 ? a : { ...a, y:Math.max(0, Math.round(e * 100) / 100) }; }); };
+      return L.map(a => { const e = (+G.alturaPiso?.(+a.x, +a.z) || 0) + (+a.y || 0) - base(+a.x, +a.z); return Math.abs(e - (+a.y || 0)) < .005 ? a : { ...a, y:Math.max(0, Math.round(e * 100) / 100) }; }); };
     const huecosEsc = () => { try { if (G.nave?.metadata?.rehacerHuecos?.(andenesEsc())) { refrescarSombra(ctx); G.bus.emit('nave:huecos', {}); } } catch (e) { console.warn('[huecos de andenes]', e); } };
     G.bus.on('esc:cargado', huecosEsc);
     G.bus.on('esc:cambio', huecosEsc);

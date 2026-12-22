@@ -128,14 +128,14 @@ function puente(r, p){
   }
   caja(r, MAT.metal, C.zinc, 0, H + 3.2, 0, L + .6, .06, W + 1.0);
   for (let q = 0; q < 10; q++) caja(r, MAT.metal, C.costilla, 0, H + 3.26, -W / 2 - .5 + q * (W + 1) / 9, L + .6, .03, .04);
-  if (p.puerta !== false) caja(r, MAT.satin, C.puerta, L / 2 + .07, H, 0, .06, 2.9, 2.6);
+  if (p.puerta === true) caja(r, MAT.satin, C.puerta, L / 2 + .07, H, 0, .06, 2.9, 2.6);
 }
 // plataforma elevada en columnas (dentro de P6, a nivel del puente)
 function plataforma(r, p){
   const L = nu(p.l, 4.4), D = nu(p.d, 4.2), H = nu(p.h, 4.5);
   caja(r, MAT.metal, C.acero, 0, H - .25, 0, L, .25, D);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) caja(r, MAT.satin, C.blue, sx * (L / 2 - .2), 0, sz * (D / 2 - .35), .16, H - .25, .16);
-  for (const sz of [-1, 1]) caja(r, MAT.satin, C.yl, 0, H, sz * (D / 2 - .03), L, .1, .03);
+  caja(r, MAT.satin, C.yl, 0, H, D / 2 - .03, L, .1, .03);      // sin borde del lado del muro: por ahí entra el puente
   caja(r, MAT.satin, C.yl, -L / 2 + .03, H, 0, .03, .1, D);
 }
 // cerca blanca de postes (escalinata oriente)

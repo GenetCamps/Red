@@ -6,7 +6,8 @@
 //    relleno de piso (WIP, cajas, químicos, malla amarilla de los racks). Todo en thin instances: ~35 mallas para miles de piezas.
 // Capas: pide a la interfaz «corredor», «p67techo» (apagada, como el gemelo) y «p67piso» por G.capasExtra (ver notas_p67_f5.md);
 // si la interfaz todavía no las lee, se enciende y apaga con «Exterior», el techo de la nave y «Material y transporte en piso».
-import { B, L, refrescarSombra } from '../nucleo/escena.js';
+import { ponerMatrices } from '../nucleo/decorado.js';
+import { B, L, refrescarSombra, materialFijo, soltarMaterial } from '../nucleo/escena.js';
 import { armarObjeto } from '../catalogo/tipos.js';   // tipos.js ya registra TIPOS_P67 (Object.assign)
 
 // D.noClutter del gemelo (f2/src/p67.data.json): rectángulos [x0, z0, x1, z1] donde no se pone relleno
@@ -69,7 +70,7 @@ export async function montar(G){
   const construir = () => {
     X.af?.dispose();
     try { X.af = altaFidelidad(G, X.alt); } catch (e) { console.warn('[p67] alta fidelidad', e); X.af = null; return; }
-    visibilidad();
+    visibilidad(); G.decorado?.pronto();
   };
   const techoArriba = () => { const m = G.ui?.techo || 'auto'; return m === 'no' || (m === 'auto' && G.ctx.cam.globalPosition.y > (G.ctx.altoNave || 9.2) - 2); };
   let lejos = null;
@@ -171,13 +172,19 @@ function altaFidelidad(G, alt){
 
   // lotes de thin instances: una malla y un material por pieza; el color va por instancia
   const techo = new B.TransformNode('p67_altaFid_techo', S), piso = new B.TransformNode('p67_altaFid_piso', S);
+  const sueltas = [], deLugar = new Map();       // 21-dic · piezas sueltas del piso que se pueden borrar (nucleo/decorado.js)
+  let sobre = null;                              // id del equipo sobre el que va lo que se pone (conos de hilo)
   const lotes = [], Mt = new B.Matrix(), Q = new B.Quaternion(), V = new B.Vector3(), S3 = new B.Vector3();
-  const mk = (grupo, geo, col, max, o = {}) => { const im = { grupo, geo, col, max, o, m:[], c:[], n:0 }; lotes.push(im); return im; };
+  const mk = (grupo, geo, col, max, o = {}) => { const im = { grupo, geo, col, max, o, m:[], c:[], p:[], n:0 }; lotes.push(im); return im; };
   const colores = new Map(); const lin = h => colores.get(h) || (colores.set(h, L(h)), colores.get(h));
   const put = (im, x, z, a, u, v, y, sx, sy, sz, col) => {
     if (im.n >= im.max) return; const ca = Math.cos(a), sa = Math.sin(a);
     V.set(x + u * ca - v * sa, y + alt(x, z), z + u * sa + v * ca); B.Quaternion.RotationYawPitchRollToRef(-a, 0, 0, Q); S3.set(sx, sy, sz);
-    B.Matrix.ComposeToRef(S3, Q, V, Mt); Mt.copyToArray(im.m, im.n * 16); const k = lin(col || im.col); im.c.push(k.r, k.g, k.b, 1); im.n++; };
+    B.Matrix.ComposeToRef(S3, Q, V, Mt); Mt.copyToArray(im.m, im.n * 16); const k = lin(col || im.col); im.c.push(k.r, k.g, k.b, 1); im.n++;
+    if (im.grupo !== piso) return; const kl = (sobre || '') + '|' + x.toFixed(2) + ',' + z.toFixed(2); let q = deLugar.get(kl);
+    if (q === undefined) { q = sueltas.length; deLugar.set(kl, q); sueltas.push({ n:im.o.nom || 'Material suelto', x0:1e9, x1:-1e9, z0:1e9, z1:-1e9, y0:1e9, y1:-1e9, ...(sobre ? { oid:sobre } : {}) }); }
+    const c = sueltas[q], aca = Math.abs(ca), asa = Math.abs(sa), hx = (aca * sx + asa * sz) / 2, hz = (asa * sx + aca * sz) / 2;
+    c.x0 = Math.min(c.x0, V.x - hx); c.x1 = Math.max(c.x1, V.x + hx); c.z0 = Math.min(c.z0, V.z - hz); c.z1 = Math.max(c.z1, V.z + hz); c.y0 = Math.min(c.y0, V.y); c.y1 = Math.max(c.y1, V.y + sy); im.p[im.n - 1] = q; };
   const geom = { B:null, CY:null, CX:null };
   const base = geo => {
     let m;
@@ -191,10 +198,10 @@ function altaFidelidad(G, alt){
     if (im.o.e) { mt.emissiveColor = L(im.o.e); mt.emissiveIntensity = im.o.ei ?? 1; }
     if (im.o.t) { mt.alpha = im.o.t; mt.transparencyMode = B.Material.MATERIAL_ALPHABLEND; mt.backFaceCulling = false; }
     m.material = mt;
-    m.thinInstanceSetBuffer('matrix', new Float32Array(im.m.length ? im.m : new Array(im.n * 16).fill(0)), 16, true);
+    m.thinInstanceSetBuffer('matrix', new Float32Array(im.m.length ? im.m : new Array(im.n * 16).fill(0)), 16, false);
     m.thinInstanceSetBuffer('color', new Float32Array(im.c), 4, true);
     m.thinInstanceRefreshBoundingInfo(false);
-    m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = false; m.freezeWorldMatrix(); mt.freeze?.();
+    m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = false; m.freezeWorldMatrix(); materialFijo(G.ctx, mt);
     if (im.grupo === piso && !im.o.t && im.o.sombra !== false) sg?.addShadowCaster(m, false);
     im.mesh = m; } };
 
@@ -227,13 +234,13 @@ function altaFidelidad(G, alt){
   lineas.forEach(l => hang((l.x0 + l.x1) / 2, l.z0 - 1.2, 1.4));
 
   // ---------- 2) PISO: material, WIP de vinil, scrap, contenedores de malla, cajas, basura, pizarrones
-  const wireF = mk(piso, 'B', '#b9bfc4', 1200, { r:.35, m:.8, t:.55 }), wireE = mk(piso, 'B', '#8d949b', 6000, { r:.4, m:.8, chico:true }), cont = mk(piso, 'B', '#2b2e33', 1200, { r:.9 }),
+  const wireF = mk(piso, 'B', '#b9bfc4', 1200, { r:.35, m:.8, t:.55, nom:'Contenedor de malla' }), wireE = mk(piso, 'B', '#8d949b', 6000, { r:.4, m:.8, chico:true }), cont = mk(piso, 'B', '#2b2e33', 1200, { r:.9 }),
     box = mk(piso, 'B', '#c49a62', 4000, { r:.85 }), tape = mk(piso, 'B', '#d8c49c', 4000, { r:.8, sombra:false, chico:true }), film = mk(piso, 'B', '#e9eef2', 1200, { r:.15, t:.55 }),
-    bin = mk(piso, 'CY', '#3d4148', 600, { r:.7 }), crate = mk(piso, 'B', '#2b6fd1', 800, { r:.6 }), board = mk(piso, 'B', '#f4f5f7', 600, { r:.6 }),
+    bin = mk(piso, 'CY', '#3d4148', 600, { r:.7, nom:'Bote de basura' }), crate = mk(piso, 'B', '#2b6fd1', 800, { r:.6, nom:'Caja azul' }), board = mk(piso, 'B', '#f4f5f7', 600, { r:.6, nom:'Tablero' }),
     boardF = mk(piso, 'B', '#9aa3ad', 1200, { r:.4, m:.6, chico:true }), redS = mk(piso, 'B', '#d0282f', 400, { r:.5, sombra:false, chico:true }), yel = mk(piso, 'B', '#f2b705', 3000, { r:.5, m:.2 }),
-    fence = mk(piso, 'B', '#f2c200', 2000, { r:.5, m:.3, t:.45 }), cone = mk(piso, 'CY', '#ffffff', 4000, { r:.6, sombra:false, chico:true });
+    fence = mk(piso, 'B', '#f2c200', 2000, { r:.5, m:.3, t:.45, nom:'Malla amarilla' }), cone = mk(piso, 'CY', '#ffffff', 4000, { r:.6, sombra:false, chico:true });
   const VIN = ['#1c1d20', '#2a2b2f', '#5b2a2e', '#7c1f25', '#31343a', '#d9b6c0'];
-  const palletM = mk(piso, 'B', '#b8875a', 800, { r:.8 });
+  const palletM = mk(piso, 'B', '#b8875a', 800, { r:.8, nom:'Tarima con cajas' });
   const wireBin = (x, z, a, full) => { const Lb = 1.2, W = 1.0, H = .95; put(wireF, x, z, a, 0, 0, .12, Lb, H, W); for (const u of [-Lb / 2, Lb / 2]) for (const v of [-W / 2, W / 2]) put(wireE, x, z, a, u, v, 0, .05, H + .12, .05); put(wireE, x, z, a, 0, 0, H + .1, Lb, .04, W);
     put(wireE, x, z, a, 0, 0, .1, Lb, .04, W); if (full) { put(cont, x, z, a, 0, 0, .16, Lb * .92, H * (.45 + rnd() * .5), W * .9, VIN[Math.floor(rnd() * VIN.length)]); if (rnd() < .5) put(film, x, z, a, 0, 0, .16, Lb * 1.02, H * .98 + .15, W * 1.02); } };
   const boxStack = (x, z, a) => { put(palletM, x, z, a, 0, 0, 0, 1.2, .13, 1.0); const n = 2 + Math.floor(rnd() * 4); let y = .13; for (let i = 0; i < n; i++) { const h = .35 + rnd() * .25; put(box, x, z, a, (rnd() - .5) * .1, (rnd() - .5) * .1, y, 1.1 - rnd() * .15, h, .9 - rnd() * .1); put(tape, x, z, a, 0, 0, y + h, 1.1, .012, .06); y += h; } };
@@ -248,10 +255,10 @@ function altaFidelidad(G, alt){
     s = spot(l.x0 - .8, zb - 1, .7, .7, 2); if (s) trash(s.x, s.z);
   });
   // conos de hilo sobre las mesas de costura (giro del gemelo a = −rot)
-  objs.filter(o => o.tipo === 'sew').forEach(q => { const a = -(+q.rot || 0), l = +q.p?.l || 1.2, d = +q.p?.d || .6; for (let i = 0; i < 3; i++) put(cone, q.x, q.z, a, -l / 2 + .18 + i * .13, -d / 2 + .12, .78, .09, .2, .09, ['#ffffff', '#2b4fa3', '#1d1f24'][i % 3]); });
+  objs.filter(o => o.tipo === 'sew').forEach(q => { sobre = q.id; const a = -(+q.rot || 0), l = +q.p?.l || 1.2, d = +q.p?.d || .6; for (let i = 0; i < 3; i++) put(cone, q.x, q.z, a, -l / 2 + .18 + i * .13, -d / 2 + .12, .78, .09, .2, .09, ['#ffffff', '#2b4fa3', '#1d1f24'][i % 3]); }); sobre = null;
   // carruseles: estación de químicos (POLIOL / ISO), contenedores, cajas y basura alrededor
-  const tankB = mk(piso, 'CY', '#1f4fae', 200, { r:.4, m:.3 }), tankK = mk(piso, 'CY', '#15171a', 200, { r:.35, m:.4 }), cab = mk(piso, 'B', '#e9ebe6', 400, { r:.5, m:.2 }),
-    drum = mk(piso, 'CY', '#1d56b8', 400, { r:.45, m:.4 }), drumR = mk(piso, 'CY', '#c3262c', 200, { r:.5 });
+  const tankB = mk(piso, 'CY', '#1f4fae', 200, { r:.4, m:.3, nom:'Estación de químicos' }), tankK = mk(piso, 'CY', '#15171a', 200, { r:.35, m:.4 }), cab = mk(piso, 'B', '#e9ebe6', 400, { r:.5, m:.2 }),
+    drum = mk(piso, 'CY', '#1d56b8', 400, { r:.45, m:.4, nom:'Tambos' }), drumR = mk(piso, 'CY', '#c3262c', 200, { r:.5, nom:'Tambo' });
   carr.forEach((e, i) => { const [x, z] = e.p, R = e.r;
     let s = spot(x, z, 3.4, 1.8, R + 5.5); if (s) { const a = s.a; put(tankB, s.x, s.z, a, -1.2, 0, 0, 1.3, 1.9, 1.3); put(tankK, s.x, s.z, a, 0, 0, .3, .75, 1.3, .75); put(yel, s.x, s.z, a, 0, 0, 0, 1.0, .3, 1.0); for (const u of [-.4, .4]) put(yel, s.x, s.z, a, u, .4, 0, .06, 1.9, .06);
       put(cab, s.x, s.z, a, 1.15, 0, 0, .9, 1.9, .6); put(redS, s.x, s.z, a, 1.15, .31, 1.55, .5, .25, .02, '#2fbf5a'); }
@@ -274,7 +281,9 @@ function altaFidelidad(G, alt){
 
   for (const im of lotes) cuenta[im.grupo === techo ? 'techo' : 'piso'] += im.n;
   fin();
-  return { techo, piso, lotes, cuenta, mallas:lotes.filter(im => im.mesh).length,
-    dispose(){ for (const im of lotes) if (im.mesh) { try { sg?.removeShadowCaster?.(im.mesh); } catch (e) { /* */ } im.mesh.material?.dispose(); im.mesh.dispose(); }
+  return { techo, piso, lotes, cuenta, sueltas, ocultas:new Set(), visible:() => piso.isEnabled(),
+    mascara(fuera){ for (const im of lotes) { if (im.grupo !== piso || !im.mesh) continue; const b = new Float32Array(im.m); im.p.forEach((q, i) => { if (fuera.has(q)) b.fill(0, i * 16, i * 16 + 16); }); ponerMatrices(im.mesh, b); } },
+    mallas:lotes.filter(im => im.mesh).length,
+    dispose(){ for (const im of lotes) if (im.mesh) { try { sg?.removeShadowCaster?.(im.mesh); } catch (e) { /* */ } if (im.mesh.material) { soltarMaterial(G.ctx, im.mesh.material); im.mesh.material.dispose(); } im.mesh.dispose(); }
       const T = G.nave?.metadata?.techo; if (T) { const i = T.indexOf(techo); if (i >= 0) T.splice(i, 1); } techo.dispose(); piso.dispose(); } };
 }

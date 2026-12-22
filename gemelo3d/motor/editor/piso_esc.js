@@ -41,7 +41,7 @@ export function crearPisoEsc(G, E, X){
     const s = scn(); if (!s) return false;
     const foto = () => JSON.stringify({ sf:s.sf ?? null, mk:s.mk ?? null }), antes = foto(); fn(s); const despues = foto(); if (antes === despues) return false;
     const poner = j => { const v = JSON.parse(j), T = scn(); for (const k of ['sf', 'mk']) { if (v[k] == null) delete T[k]; else T[k] = v[k]; }
-      if (S.sel && !buscar(S.sel)) { S.sel = null; S.vsel = null; } LY().guardar('piso'); dibujar(); pintar(); };
+      if (S.sel && !buscar(S.sel)) { S.sel = null; S.vsel = null; } planoPolys = null; LY().guardar('piso'); dibujar(); pintar(); };
     poner(despues);
     return E.accion('piso', null, desc, () => poner(despues), () => poner(antes), { yaHecho:true });
   }
@@ -225,11 +225,18 @@ export function crearPisoEsc(G, E, X){
     },
   });
   G.bus.on('editor:tool', ({ tool }) => { if (tool === 'pisoesc') dibujar(); });
-  G.bus.on('layout:aplicado', () => { if (S.sel && !buscar(S.sel)) S.sel = null; dibujar(); pintar(); });
+  G.bus.on('layout:aplicado', () => { planoPolys = null; if (S.sel && !buscar(S.sel)) S.sel = null; dibujar(); pintar(); });
   // clic en el piso del escenario con Mover: se edita aquí
   PE.elegir = it => { if (!E.enEditor() || !it?.escId || !buscar(it.escId)) return false; S.capa = it.esc === 'mk' ? 'mk' : 'sf'; S.forma = 'sel'; S.sel = it.escId; S.vsel = null;
     E.seleccionar(null); E.setTool('pisoesc'); G.bus.emit('editor:tab', { tab:'piso' }); dibujar(); pintar(); return true; };
   PE.usar = forma => { if (!E.enEditor()) { toast('Cambia a la vista Editor para pintar el piso'); return; } S.forma = forma; S.pts = []; if (forma !== 'sel') { S.sel = null; S.vsel = null; } E.setTool('pisoesc'); dibujar(); pintar(); };
+  // 22-dic · quitar una pieza del plano. Antes solo salía de la pantalla (E.borrar la sacaba de G.piso) y nunca se guardaba: al recargar
+  // regresaba y los demás no la veían. Ahora queda en SCN.sf.plano y se puede regresar.
+  PE.quitarDelPlano = it => {
+    if (!it || !G.piso?.esDelPlano?.(it)) return false; const k = G.piso.clavePlano(it), r = editar(`Quitar ${it.cls === 'sup' ? 'superficie' : 'marcaje'} del plano`, s => { s.sf = s.sf || {}; s.sf.plano = [...new Set([...(s.sf.plano || []), k])]; });
+    if (r) E.avisar?.('Se quitó del piso y se guarda en el escenario', true); return r;
+  };
+  PE.regresarPlano = () => editar('Regresar el piso del plano', s => { if (s.sf) delete s.sf.plano; });
   // copia una capa del plano al escenario (para editarla aquí)
   PE.copiarDelPlano = it => {
     const P = G.piso; if (!P || !it) return false; let pts = null; try { pts = P.ptsDe(it); } catch (e) { pts = null; }
@@ -262,7 +269,8 @@ export function crearPisoEsc(G, E, X){
       <div class="rd-ed-acts"><button type="button" class="rd-btn" data-pa="ir">Enfocar</button>${ed ? '<button type="button" class="rd-btn rd-btn--peligro" data-pa="del">Quitar</button>' : ''}</div></div>`;
     const L = lista(S.capa);
     h += `<div class="rd-sec">${S.capa === 'sf' ? 'Superficies' : 'Marcaje'} de este escenario · ${L.length}</div><div class="rd-dz-lista">${L.slice().reverse().slice(0, 60).map(it => `<button type="button" class="rd-btn" data-psel="${esc(it.id)}" aria-pressed="${it.id === S.sel}"><i class="rd-ed-sw2" style="background:${esc(S.capa === 'sf' ? (sf.col?.[it.k] || SF_T[it.k]?.[1] || '#777') : MK_T[it.c]?.[1] || '#f2c200')}"></i> ${esc(PE.nombre(S.capa, it))} · ${PE.medida(S.capa, it)}</button>`).join('') || '<p class="rd-nota">Todavía no hay nada pintado en este escenario.</p>'}</div>
-      <p class="rd-nota">El piso del plano (pasillos y marcas que vienen del DWG) se ve abajo; selecciónalo con Mover y usa «Copiar al escenario» para editarlo.</p>`;
+      <p class="rd-nota">El piso del plano (pasillos y marcas que vienen del DWG) se ve abajo; selecciónalo con Mover para quitarlo (Supr) o usa «Copiar al escenario» para editarlo.</p>`;
+    if (sf.plano?.length) h += `<button type="button" class="rd-btn rd-ed-ancho" data-pregresa ${dis}>Regresar lo quitado del plano (${sf.plano.length})</button>`;
     el.innerHTML = h;
   }
   PE.pintar = pintar;
@@ -278,6 +286,7 @@ export function crearPisoEsc(G, E, X){
       if (d.pcan && r) { PE.anchoCamino(r.it.id, +d.pcan); return; }
       if (d.pcfr !== undefined && r) { PE.franjasCamino(r.it.id, b.getAttribute('aria-checked') !== 'true'); return; }
       if (d.pfill && r) { PE.cambiar(r.it.id, { fill:d.pfill === '1' }, d.pfill === '1' ? 'Zona con relleno' : 'Zona solo borde'); return; }
+      if (d.pregresa !== undefined) { PE.regresarPlano(); return; }
       if (d.ptono0 !== undefined) { PE.tono(S.k, null); return; }
       if (d.psel) { S.sel = d.psel; S.vsel = null; S.forma = 'sel'; if (E.enEditor()) E.setTool('pisoesc'); const q = buscar(d.psel); if (q) { const c = q.it.pts.reduce((s, p) => [s[0] + p[0] / q.it.pts.length, s[1] + p[1] / q.it.pts.length], [0, 0]); G.bus.emit('camara:ir', { target:[c[0], 0, c[1]] }); } dibujar(); pintar(); return; }
       if (d.pa === 'ir' && r) { const c = r.it.pts.reduce((s, p) => [s[0] + p[0] / r.it.pts.length, s[1] + p[1] / r.it.pts.length], [0, 0]); G.bus.emit('camara:ir', { target:[c[0], 0, c[1]] }); return; }

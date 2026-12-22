@@ -5,6 +5,7 @@ import { crearCamara } from './camara.js';
 import { crearCalor } from './calor.js';
 import { crearMarcas } from './marcas.js';
 import { crearDetalle } from './detalle.js';
+import { crearDecorado } from './decorado.js';
 import { crearCorte } from './corte.js';
 import { modoMuros, armarTechoVidrio, MODOS_MURO } from '../catalogo/nave.js';
 import { setVidaModo, MODOS_VIDA } from '../vida/personas.js';
@@ -74,6 +75,8 @@ export function instalarEscenaF3(G){
     else if (id === '5s') E.marcas.capa5s(on);
   });
 
+  G.decorado = crearDecorado(G);      // 21-dic · qué piezas sueltas del piso se ven (se pueden borrar)
+
   /* lo que necesita la planta cargada */
   const alCargar = () => {
     if (E._cargada) return; E._cargada = true;
@@ -84,12 +87,11 @@ export function instalarEscenaF3(G){
     try { const t0 = performance.now(); E.detalle = crearDetalle(G); if (E.detalle) { E.detalle.ms = Math.round(performance.now() - t0); if (G.capas?.prendida?.('detalle') === false) E.detalle.poner(false); } }
     catch (e) { console.warn('[detalle de piso]', e); }
   };
-  // el detalle se vuelve a armar si cambian las rutas (runners nuevos, otro escenario): nunca queda sobre una ruta
+  // 21-dic: el acomodo ya no se vuelve a sortear con cada escenario o ruta (lo que se borraba reaparecía en otro lado y los huecos se
+  // rellenaban): decorado.js oculta lo que queda sobre una ruta, un equipo nuevo o un camino. rehacerDetalle queda para llamarlo a mano.
   let rehacer = null;
   E.rehacerDetalle = () => { if (!E._cargada) return; clearTimeout(rehacer); rehacer = setTimeout(() => {
-    const on = E.detalle ? E.detalle.raiz.isEnabled() : true; try { E.detalle?.destruir(); E.detalle = crearDetalle(G); E.detalle?.poner(on); } catch (e) { console.warn('[detalle de piso]', e); } }, 500); };
-  for (const ev of ['runner:alta', 'runner:baja', 'esc:cargado']) bus.on(ev, E.rehacerDetalle);
-  bus.on('esc:cambio', d => { if (!d || d.que === 'runners') E.rehacerDetalle(); });
+    const on = E.detalle ? E.detalle.raiz.isEnabled() : true; try { E.detalle?.destruir(); E.detalle = crearDetalle(G); E.detalle?.poner(on); G.decorado.pronto(); } catch (e) { console.warn('[detalle de piso]', e); } }, 500); };
   bus.on('carga:lista', alCargar);
   if (G.editor && G.nave) setTimeout(alCargar, 0);
   return E;

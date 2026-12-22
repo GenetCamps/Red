@@ -2,6 +2,7 @@
 // solo sobre piso libre de la rejilla de navegación (celda 1) y sin tocar ningún equipo ni pasillo marcado (celda 2).
 // Port de p4.js detBuild, pero genérico: la ocupación sale de las cajas de los objetos de la planta, no de zonas a mano.
 // Todo es decorado (no son objetos de G.OBJ): 2 mallas con thin instances y color por instancia.
+import { ponerMatrices } from './decorado.js';
 import { B, L } from './escena.js';
 import { rng } from './rng.js';
 
@@ -28,6 +29,9 @@ export function crearDetalle(G, opts = {}){
   const seMueve = o => o.camina || o.runner || o.tipo === 'runner' || o.tipo === 'montacargas';
   for (const o of G.OBJ.values()) {
     if (!o.node || seMueve(o)) continue;
+    // 21-dic: lo que gira (carruseles) se mide por su radio: su caja cambia en cada instante y el acomodo salía distinto en cada carga, con lo
+    // borrado (que se guarda por lugar) otra vez a la vista
+    if (o.tipo === 'carousel') { const R = +o.p?.r || (+o.p?.l || 10) / 2, q = o.node.getAbsolutePosition(); marcarCaja(q.x - R - .5, q.z - R - .5, q.x + R + .5, q.z + R + .5); continue; }
     let bb; try { bb = o._caja || o.node.getHierarchyBoundingVectors(true, m => m.isEnabled()); } catch (e) { continue; }
     if (!bb || !isFinite(bb.min.x) || bb.max.x - bb.min.x > 120 || bb.max.z - bb.min.z > 120) continue;
     marcarCaja(bb.min.x - .3, bb.min.z - .3, bb.max.x + .3, bb.max.z + .3);
@@ -51,19 +55,20 @@ export function crearDetalle(G, opts = {}){
   const A = libre * C * C, cl = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
 
   // piezas: cajas y ruedas con matriz y color por instancia (eje u = adelante, v = a un lado; a = rumbo en el piso)
-  const cajas = { m:[], c:[] }, ruedas = { m:[], c:[] };
+  const cajas = { m:[], c:[], h:[] }, ruedas = { m:[], c:[], h:[] };      // h: huella (pieza suelta) de cada instancia
   const Q = new B.Quaternion(), V = new B.Vector3(), E = new B.Vector3();
   const put = (D, x, z, a, u, v, y, sx, sy, sz, col) => { const ca = Math.cos(a), sa = Math.sin(a);
     V.set(x + u * ca - v * sa, y + sy / 2, z + u * sa + v * ca); B.Quaternion.FromEulerAnglesToRef(0, -a, 0, Q); E.set(sx, sy, sz);
-    D.m.push(B.Matrix.Compose(E, Q, V)); const c = L(col); D.c.push(c.r, c.g, c.b, 1); };
+    D.m.push(B.Matrix.Compose(E, Q, V)); const H = huellas[huellas.length - 1]; D.h.push(huellas.length - 1); if (H) H.alto = Math.max(H.alto || 0, y + sy); const c = L(col); D.c.push(c.r, c.g, c.b, 1); };
   const caja = (...p) => put(cajas, ...p), rueda = (x, z, a, u, v, y, d, w) => put(ruedas, x, z, a, u, v, y - d / 2, w, d, d, '#16181b');
   const n = { tarimas:0, montacargas:0, tuggers:0, carritos:0, patines:0 };
-  const tarima = (x, z, a, h) => { caja(x, z, a, 0, 0, 0, 1.2, .14, 1.0, '#b8875a'); const k = rnd();
+  const llamar = t => { const H = huellas[huellas.length - 1]; if (H && !H.n) H.n = t; };
+  const tarima = (x, z, a, h) => { llamar('Tarima con material'); caja(x, z, a, 0, 0, 0, 1.2, .14, 1.0, '#b8875a'); const k = rnd();
     if (k < .55) { caja(x, z, a, 0, 0, .14, 1.12, h, .95, CARTON[Math.floor(rnd() * CARTON.length)]); }
     else if (k < .8) caja(x, z, a, 0, 0, .14, 1.14, h, .97, rnd() < .5 ? '#e8eef2' : '#cfd8de');
     else { const m = 2 + Math.floor(rnd() * 2); for (let i = 0; i < m; i++) for (let j = 0; j < 2; j++) caja(x, z, a, -.28 + i * (.56 / (m - 1 || 1)), -.22 + j * .44, .14, .5, .32, .38, TOTE[Math.floor(rnd() * TOTE.length)]); }
     n.tarimas++; };
-  const montacargas = (x0, z0, a, carga) => { const Y = '#f2b705', D = '#2b2f36', St = '#9aa3ad';
+  const montacargas = (x0, z0, a, carga) => { llamar('Montacargas estacionado'); const Y = '#f2b705', D = '#2b2f36', St = '#9aa3ad';
     const x = x0 - .4 * Math.cos(a), z = z0 - .4 * Math.sin(a);       // la huella (3.8 m) queda centrada: contrapeso −1.06 … tarima +1.93
     caja(x, z, a, 0, 0, .18, 1.45, .75, 1.05, Y); caja(x, z, a, -.85, 0, .18, .42, .8, 1.05, D); caja(x, z, a, -.05, 0, .93, .6, .08, .55, D);
     for (const v of [-.46, .46]) for (const u of [-.55, .35]) caja(x, z, a, u, v, .93, .05, 1.0, .05, D);
@@ -73,14 +78,14 @@ export function crearDetalle(G, opts = {}){
     for (const u of [-.55, .5]) for (const v of [-.52, .52]) rueda(x, z, a, u, v, .25, .5, .22);
     if (carga) { tarima(x + 1.33 * Math.cos(a), z + 1.33 * Math.sin(a), a, .7 + rnd() * .5); n.tarimas--; }
     n.montacargas++; };
-  const patin = (x, z, a) => { for (const v of [-.26, .26]) caja(x, z, a, .13, v, .04, 1.15, .07, .16, '#d63a32'); caja(x, z, a, -.52, 0, .04, .25, .32, .62, '#d63a32'); caja(x, z, a, -.7, 0, .35, .05, .95, .05, '#2b2f36'); n.patines++; };
-  const carrito = (x, z, a, alto) => { const Lc = 1.4, W = .8, H = alto ? 1.45 : 1.05, St = '#9aa3ad'; caja(x, z, a, 0, 0, .18, Lc, .05, W, St);
+  const patin = (x, z, a) => { llamar('Patín'); for (const v of [-.26, .26]) caja(x, z, a, .13, v, .04, 1.15, .07, .16, '#d63a32'); caja(x, z, a, -.52, 0, .04, .25, .32, .62, '#d63a32'); caja(x, z, a, -.7, 0, .35, .05, .95, .05, '#2b2f36'); n.patines++; };
+  const carrito = (x, z, a, alto) => { llamar('Carrito'); const Lc = 1.4, W = .8, H = alto ? 1.45 : 1.05, St = '#9aa3ad'; caja(x, z, a, 0, 0, .18, Lc, .05, W, St);
     for (const u of [-Lc / 2 + .04, Lc / 2 - .04]) for (const v of [-W / 2 + .04, W / 2 - .04]) caja(x, z, a, u, v, .18, .04, H, .04, St);
     caja(x, z, a, 0, 0, .18 + H * .55, Lc, .03, W, St);
     for (const u of [-.5, .5]) for (const v of [-.32, .32]) rueda(x, z, a, u, v, .08, .16, .06);
     for (const sh of [.23, .2 + H * .55]) for (let i = 0; i < 3; i++) if (rnd() < .85) caja(x, z, a, -.44 + i * .44, 0, sh, .4, .24 + rnd() * .12, W * .85, TOTE[Math.floor(rnd() * TOTE.length)]);
     n.carritos++; };
-  const tugger = (x, z, a, nc) => { const col = TUG[Math.floor(rnd() * TUG.length)], ca = Math.cos(a), sa = Math.sin(a), D = '#2b2f36';
+  const tugger = (x, z, a, nc) => { llamar('Tugger con carritos'); const col = TUG[Math.floor(rnd() * TUG.length)], ca = Math.cos(a), sa = Math.sin(a), D = '#2b2f36';
     caja(x, z, a, 0, 0, .2, 1.55, .65, .95, col); caja(x, z, a, -.35, 0, .85, .45, .35, .75, D); caja(x, z, a, -.1, 0, 1.98, 1.2, .04, .9, D);
     for (const u of [-.5, .5]) for (const v of [-.45, .45]) rueda(x, z, a, u, v, .2, .4, .18);
     for (let k = 0; k < nc; k++) { const off = -1.55 - k * 1.75; caja(x, z, a, off + .72, 0, .22, .35, .04, .06, D); carrito(x + off * ca, z + off * sa, a, rnd() < .4); n.carritos--; }
@@ -118,7 +123,7 @@ export function crearDetalle(G, opts = {}){
   const mat = new B.PBRMaterial('detallePiso', S); mat.albedoColor = B.Color3.White(); mat.roughness = .6; mat.metallic = .05;
   const armar = (D, src) => { if (!D.m.length) { src.dispose(); return null; } src.parent = raiz; src.material = mat; src.isPickable = false; src.receiveShadows = true;
     const mb = new Float32Array(D.m.length * 16); D.m.forEach((M, i) => M.copyToArray(mb, i * 16));
-    src.thinInstanceSetBuffer('matrix', mb, 16, true); src.thinInstanceSetBuffer('color', new Float32Array(D.c), 4, true);
+    src.thinInstanceSetBuffer('matrix', mb, 16, false); src.thinInstanceSetBuffer('color', new Float32Array(D.c), 4, true);
     src.thinInstanceRefreshBoundingInfo(false); src.freezeWorldMatrix(); src.doNotSyncBoundingInfo = true; ctx.sg.addShadowCaster(src, false); return src; };
   const mCaja = armar(cajas, B.MeshBuilder.CreateBox('detCaja', { size:1 }, S));
   const cil = B.MeshBuilder.CreateCylinder('detRueda', { diameter:1, height:1, tessellation:12 }, S); cil.rotation.x = Math.PI / 2; cil.bakeCurrentTransformIntoVertices();
@@ -126,6 +131,10 @@ export function crearDetalle(G, opts = {}){
   // de lejos (más de 220 m) no se dibuja
   for (const m of [mCaja, mRueda]) m?.addLODLevel(220, null);
   const Dt = { raiz, n, huellas, piezas:cajas.m.length + ruedas.m.length, mallas:[mCaja, mRueda].filter(Boolean), nav:N,
+    // 21-dic · piezas sueltas que se pueden borrar (nucleo/decorado.js)
+    sueltas:huellas.map(h => { const c = Math.abs(Math.cos(h.a)), s = Math.abs(Math.sin(h.a)), hx = (c * h.l + s * h.w) / 2, hz = (s * h.l + c * h.w) / 2; return { n:h.n || 'Material suelto', x0:h.x - hx, x1:h.x + hx, z0:h.z - hz, z1:h.z + hz, y0:0, y1:h.alto || 1, ruta:true }; }),
+    visible:() => raiz.isEnabled(), ocultas:new Set(),
+    mascara(fuera){ for (const [D, m] of [[cajas, mCaja], [ruedas, mRueda]]) { if (!m) continue; const b = new Float32Array(D.m.length * 16); D.m.forEach((M, i) => { if (!fuera.has(D.h[i])) M.copyToArray(b, i * 16); }); ponerMatrices(m, b); } },
     poner:v => raiz.setEnabled(!!v),
     // E-5: puntos de cada huella que caen fuera de piso libre (celda distinta de 1) o dentro de la caja de un objeto
     revisar(){ const occ2 = new Uint8Array(N.nx * N.nz);
@@ -133,7 +142,7 @@ export function crearDetalle(G, opts = {}){
         if (!bb || !isFinite(bb.min.x) || bb.max.x - bb.min.x > 120 || bb.max.z - bb.min.z > 120) continue;
         for (let x = bb.min.x; x <= bb.max.x; x += C * .5) for (let z = bb.min.z; z <= bb.max.z; z += C * .5) { const k = idx(x, z); if (k >= 0) occ2[k] = 1; } }
       let malos = 0, puntos = 0, enPasillo = 0, enEquipo = 0, bloqueado = 0, enRutaN = 0;
-      for (const h of huellas) recorrer(h.x, h.z, h.l, h.w, h.a, (px, pz) => { puntos++; const k = idx(px, pz); if (k < 0 || N.g[k] !== 1 || occ2[k] || enRuta[k]) { malos++; if (k >= 0 && N.g[k] === 2) enPasillo++; else if (k >= 0 && occ2[k]) enEquipo++; else if (k >= 0 && enRuta[k]) enRutaN++; else bloqueado++; } });
+      for (const [q, h] of huellas.entries()) if (!Dt.ocultas.has(q)) recorrer(h.x, h.z, h.l, h.w, h.a, (px, pz) => { puntos++; const k = idx(px, pz); if (k < 0 || N.g[k] !== 1 || occ2[k] || enRuta[k]) { malos++; if (k >= 0 && N.g[k] === 2) enPasillo++; else if (k >= 0 && occ2[k]) enEquipo++; else if (k >= 0 && enRuta[k]) enRutaN++; else bloqueado++; } });
       return { huellas:huellas.length, puntos, cruces:malos, enPasillo, enEquipo, enRuta:enRutaN, bloqueado, rutas:rutas.length }; },
     destruir(){ raiz.dispose(false, true); } };
   return Dt;

@@ -7,6 +7,7 @@
 // Se colocan pegados al muro más cercano (nave, muros interiores y muros de Diseñar) y se arrastran a lo largo de él.
 import { armarAnden, rotDeMuro } from '../catalogo/nave.js';
 import { esc } from '../ui/util.js';
+import { ajustarAPuente, puentes } from './puerta_puente.js';
 
 export const K_ANDEN = { dock:'Andén con cortina', door:'Cortina enrollable', pdoor:'Puerta peatonal' };
 const HUECO = { dock:{ w:3.4, h:3.8 }, door:{ w:3.6, h:4.2 }, pdoor:{ w:1.0, h:2.2 } };
@@ -75,7 +76,7 @@ export function crearAndenes(G, E, X){
     const ab = Math.min(1, Math.max(0, +c.abierto || 0)); if (A._ab !== ab) { if (A._ab !== undefined || Math.abs((A.objetivo ?? 0) - ab) > .01) A.objetivo = ab; A._ab = ab; }
     if (A.opciones) for (const k of ['semaforo', 'sello', 'nivelador', 'trailer']) if (k in A.opciones) { const v = k === 'trailer' ? !!c[k] : c[k] !== false; if (A['_o' + k] !== v) { if (A.opciones[k] !== v) A.setOpcion(k, v); A['_o' + k] = v; } }
   }
-  AN.deseado = id => { const a = plan.get(id); if (a) { const m = anDe()?.mod?.[id]; return m ? { ...a, ...m } : a; } return (anDe()?.add || []).find(x => x.id === id) || null; };
+  AN.deseado = id => { const a = plan.get(id); if (a) { const m = anDe()?.mod?.[id]; return m ? { ...a, ...m } : a; } const c = (anDe()?.add || []).find(x => x.id === id); return c ? ajustarAPuente(G, c) : null; };
   function aplicar(){
     const an = anDe() || {}, del = new Set(an.del || []);
     for (const [id, a] of plan) {
@@ -87,7 +88,7 @@ export function crearAndenes(G, E, X){
     }
     const ids = new Set((an.add || []).map(x => x.id));
     for (const [id, A] of [...nuevos]) if (!ids.has(id)) { quitarObj(A, true); nuevos.delete(id); if (E.sel === A) E.seleccionar(null); }
-    for (const c of an.add || []) { if (!c?.id || !isFinite(c.x) || !isFinite(c.z)) continue; let A = nuevos.get(c.id);
+    for (const c0 of an.add || []) { if (!c0?.id || !isFinite(c0.x) || !isFinite(c0.z)) continue; const c = ajustarAPuente(G, c0); let A = nuevos.get(c.id);
       if (!A || !geoIgual(A._cfg, c)) { A = armar(c); nuevos.set(c.id, A); if (E.sel?.id === c.id) E.seleccionar(A, true); } estado(A, c); }
   }
   AN.aplicar = aplicar;
@@ -112,7 +113,9 @@ export function crearAndenes(G, E, X){
     if (plan.has(id)) { const a = plan.get(id), m = { ...(an.mod?.[id] || {}), ...cambios };
       for (const k of Object.keys(m)) { const v = m[k], b = a[k] !== undefined ? a[k] : DEF[k]; if (v === b || (typeof v === 'number' && typeof b === 'number' && Math.abs(v - b) < 1e-4)) delete m[k]; }
       an.mod = an.mod || {}; an.mod[id] = m; return; }
-    const c = (an.add || []).find(x => x.id === id); if (c) Object.assign(c, cambios);
+    const c = (an.add || []).find(x => x.id === id); if (!c) return;
+    const f = ajustarAPuente(G, c); if (f !== c) { for (const k of Object.keys(c)) if (!(k in f)) delete c[k]; Object.assign(c, f); }   // puerta de puente: queda escrita ya ajustada
+    Object.assign(c, cambios);
   }
   AN.set = (A, cambios, desc) => editar(desc || `Cambiar ${A.n}`, an => poner(an, A.id, cambios), A.id);
   AN.setMedidas = (A, m) => AN.set(A, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.max(.6, Math.min(12, +(+v).toFixed(2)))])), `Medidas de ${A.n}`);
@@ -125,7 +128,12 @@ export function crearAndenes(G, E, X){
   const nuevoId = () => { let id; do id = 'an' + Math.random().toString(36).slice(2, 8); while (G.OBJ.has(id) || plan.has(id)); return id; };
   const numero = k => { const L = [...plan.values(), ...(anDe()?.add || [])].filter(a => (a.k || 'dock') === k).length + 1; return (k === 'pdoor' ? 'Puerta ' : k === 'door' ? 'Cortina ' : 'Andén ') + L; };
   AN.agregar = (k, pos) => { const D = HUECO[k] || HUECO.dock, id = nuevoId();
-    const c = { id, k, n:numero(k), x:pos.x, z:pos.z, rot:pos.rot, ancho:D.w, alto:D.h, ...(pos.y > 0 ? { y:pos.y } : {}), abierto:0, fuente:'manual', ...(k === 'dock' ? { semaforo:true, sello:true, nivelador:true, trailer:false } : {}) };
+    let c = { id, k, n:numero(k), x:pos.x, z:pos.z, rot:pos.rot, ancho:D.w, alto:D.h, ...(pos.y > 0 ? { y:pos.y } : {}), abierto:0, fuente:'manual', ...(k === 'dock' ? { semaforo:true, sello:true, nivelador:true, trailer:false } : {}) };
+    const f = ajustarAPuente(G, c);
+    if (f !== c) {      // extremo de un puente: del tamaño del paso y abierta; si ya hay una ahí, se elige esa en vez de encimar otra
+      const ya = [...G.andenes.values()].find(A => A.node?.isEnabled?.() !== false && Math.hypot(A.node.position.x - f.x, A.node.position.z - f.z) < 1.2 && Math.abs(A.node.getAbsolutePosition().y - piso(f.x, f.z) - (f.y || 0)) < 1);
+      if (ya) { E.seleccionar(ya, true); E.avisar?.('Ese extremo del puente ya tiene cortina: es la que quedó seleccionada', true); return false; }
+      c = { ...f, n:numero('door'), abierto:1 }; k = 'door'; }
     return editar(`Agregar ${K_ANDEN[k].toLowerCase()}`, an => { (an.add = an.add || []).push(c); }, id); };
   AN.duplicar = A => {
     if (!E.enEditor()) { toast('Cambia a la vista Editor para duplicar'); return null; }
@@ -162,7 +170,7 @@ export function crearAndenes(G, E, X){
   const fantMat = new B.StandardMaterial('edAnFant', scene); fantMat.emissiveColor = new B.Color3(.88, .15, .18); fantMat.disableLighting = true; fantMat.alpha = .4;
   let fant = null;
   const piso = (x, z) => { try { return +G.alturaPiso?.(x, z) || 0; } catch (e) { return 0; } };
-  function fantasma(p){ fant?.dispose(); fant = null; if (!p) return; const D = HUECO[AN.estado.k];
+  function fantasma(p){ fant?.dispose(); fant = null; if (!p) return; const D = p.pte ? { w:p.ancho, h:p.alto } : HUECO[AN.estado.k];
     fant = B.MeshBuilder.CreateBox('edAnFant', { width:D.w, height:D.h, depth:.35 }, scene); fant.material = fantMat; fant.isPickable = false; fant.renderingGroupId = 1;
     fant.position.set(p.x, piso(p.x, p.z) + (p.y || 0) + D.h / 2, p.z); fant.rotation.y = p.rot; }
   // 21-dic · dónde va la puerta: el clic sobre algo elevado y plano (puente, plataforma, mezanine) da su altura; la puerta se pega
@@ -177,15 +185,23 @@ export function crearAndenes(G, E, X){
     if (pi?.hit && pi.pickedPoint) { const n = pi.getNormal(true, true), P = pi.pickedPoint; q = [P.x, P.z];
       const pf = piso(q[0], q[1]); yAbs = n && n.y > .7 && P.y > pf + .4 && P.y - base(q[1]) <= 6.5 ? P.y : pf; }
     // sobre un puente o una plataforma (más alto que el piso de la nave) se pega a la pared hasta a 8 m: el puente P6-7 mide 11 m
+    // clic sobre el muro donde termina un puente (los muros no se eligen con el rayo): va a ese extremo si no hay nada enfrente
+    const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, B.Matrix.Identity(), scene.activeCamera), lejos = pi?.hit ? pi.distance + .3 : Infinity;
+    for (const e of puentes(G)) for (const s of [-1, 1]) { const w = sobreMuro([e.x + e.u[0] * e.m * s, e.z + e.u[1] * e.m * s], 1, 1.5); if (!w) continue;
+      const den = ray.direction.x * e.u[0] + ray.direction.z * e.u[1]; if (Math.abs(den) < 1e-4) continue;
+      const t = ((w.x - ray.origin.x) * e.u[0] + (w.z - ray.origin.z) * e.u[1]) / den; if (t <= 0 || t > lejos) continue;
+      const h = ray.origin.y + ray.direction.y * t, n = Math.abs((ray.origin.x + ray.direction.x * t - e.x) * e.u[1] - (ray.origin.z + ray.direction.z * t - e.z) * e.u[0]);
+      if (n <= e.d / 2 && h >= e.y - .1 && h <= e.y + 3.4) { q = [e.x + e.u[0] * e.m * s, e.z + e.u[1] * e.m * s]; yAbs = e.y; } }
     let p = sobreMuro(q, D.w, yAbs - base(q[1]) > .4 ? 8 : 4), suelta = false;
     if (!p) { const c = scene.activeCamera?.position; if (!c) return null; suelta = true; p = { x:r3(q[0]), z:r3(q[1]), rot:r3(Math.atan2(c.x - q[0], c.z - q[1])) }; }
     const y = yAbs == null ? 0 : Math.round(Math.max(0, yAbs - piso(p.x, p.z)) * 100) / 100;
-    return { ...p, y:y > .3 ? y : 0, suelta };
+    const f = suelta ? null : ajustarAPuente(G, { k:AN.estado.k, ...p, y }); return f?.pte ? { ...p, x:f.x, z:f.z, y:f.y || 0, ancho:f.ancho, alto:f.alto, pte:1 } : { ...p, y:y > .3 ? y : 0, suelta };
   }
   E.herramienta('puerta', {
     move(g){ fantasma(lugar(g)); },
-    down(g){ const p = lugar(g); if (!p) return; AN.agregar(AN.estado.k, p); fantasma(null);
+    down(g){ const p = lugar(g); if (!p) return; const ok = AN.agregar(AN.estado.k, p); fantasma(null);
       if (p.suelta) E.avisar?.(`${K_ANDEN[AN.estado.k]} suelta: no hay muro a menos de 4 m · gírala o voltéala desde su tarjeta`, true);
+      else if (p.pte) { if (ok) E.avisar?.('Cortina ajustada al puente: centrada, del ancho del paso y abierta · se cambia en su tarjeta', true); }
       else if (p.y) E.avisar?.(`${K_ANDEN[AN.estado.k]} a ${p.y.toFixed(1)} m sobre el piso · la elevación se cambia en su tarjeta`, true); },
     esc(){ return false; },
     salir(){ fantasma(null); },

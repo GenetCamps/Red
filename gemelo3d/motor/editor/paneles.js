@@ -188,7 +188,7 @@ export function instalarPaneles(E, G, X){
       if (ed && movido) h += `<p class="rd-nota rd-ed-movido">Movido respecto al plano <button type="button" class="rd-btn" data-a="plano">Regresar al plano</button></p>`;
       if (E.layout && o.scnAdd) h += `<p class="rd-nota">Agregado en este escenario${o.scnAdd.src && o.scnAdd.src[0] !== '@' ? ' (copia de ' + esc(o.scnAdd.src) + ')' : ''}.</p>`;
       const puedeDup = ed && !fijo && !o.noBorrar && o.tipo !== 'tarima' && (o.tipo === 'monito' || TIPOS[o.tipo] || !!E.layout?.fuenteDe(o));
-      const puedeBor = ed && !fijo && !o.noBorrar && o.tipo !== 'tarima';
+      const puedeBor = ed && !fijo && !o.noBorrar && o.tipo !== 'tarima' && o.tipo !== 'anden';
       h += `<div class="rd-ed-acts"><button type="button" class="rd-btn" data-a="enfocar">Enfocar</button>`;
       if (ed) h += `<button type="button" class="rd-btn" data-a="girar" ${mueve ? '' : 'disabled'}>Girar 90°</button>
         <button type="button" class="rd-btn" data-a="duplicar" ${puedeDup ? '' : 'disabled'}>Duplicar</button>
@@ -244,9 +244,9 @@ export function instalarPaneles(E, G, X){
       }
       h += `<div class="rd-ed-acts"><button type="button" class="rd-btn" data-a="enfocar">Enfocar</button>`;
       if (ed && esSup && !it.base) h += `<button type="button" class="rd-btn" data-a="subir" ${pos < sups.length - 1 ? '' : 'disabled'}>Subir capa</button><button type="button" class="rd-btn" data-a="bajar" ${sups[pos - 1] && !sups[pos - 1].base ? '' : 'disabled'}>Bajar capa</button>`;
-      if (ed && !it.base) h += `<button type="button" class="rd-btn rd-btn--peligro" data-a="quitar">Quitar</button>`;
+      if (edR && !it.base) h += `<button type="button" class="rd-btn rd-btn--peligro" data-a="quitar">Quitar</button>`;
       h += `</div>`;
-      if (conEsc) h += `<p class="rd-nota">Viene del plano (DWG): aquí no se edita.${edR ? ' Cópialo al escenario para cambiarle tipo, forma o color.' : ''}</p>${edR ? '<button type="button" class="rd-btn rd-btn--pri rd-ed-ancho" data-a="copiar">Copiar al escenario</button>' : ''}`;
+      if (conEsc) h += `<p class="rd-nota">Viene del plano (DWG).${edR ? ' Puedes quitarlo, o copiarlo al escenario para cambiarle tipo, forma o color.' : ''}</p>${edR ? '<button type="button" class="rd-btn rd-btn--pri rd-ed-ancho" data-a="copiar">Copiar al escenario</button>' : ''}`;
       el.innerHTML = h;
       el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k; if (k === it.k) return; E.cambiarPiso(it, { k, c:k === 'libre' ? (it.c || E.pintar.libre) : undefined }, `Cambiar superficie a ${SUP[k].n.toLowerCase()}`); });
       el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const c = b.dataset.c; if (c !== it.c) E.cambiarPiso(it, { c }, `Cambiar color de ${nombrePiso(it).toLowerCase()}`); });

@@ -295,6 +295,7 @@ export function crearPiso(ctx, nave, PPM = 48){
   P.cargar = capas => {
     items.length = 0; nid = 1;
     for (const c of (capas || [])) { const it = JSON.parse(JSON.stringify(c)); delete it.id; P.agregar(it, false); }
+    delPlano = items.slice(); quitadas = ''; P.esc.firma = undefined;
     P.dibujar(true);
     if (items.some(i => i.t === 'texto') && document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => P.dibujar(true)).catch(() => {});
     return P;
@@ -304,10 +305,22 @@ export function crearPiso(ctx, nave, PPM = 48){
   // del plano ni a la miniatura de capas; se vuelven a armar con cada escenario. Regresa {sup, mk} (cuántas se dibujaron).
   // del, ovr y auto:false se refieren a las piezas automáticas del gemelo actual (pasillos por la red de rutas, racks…), que el
   // plano de Babylon ya trae como capas propias sin esos ids: se conservan en el escenario sin efecto (ver notas_pendientes_f3.md).
+  // 22-dic · piezas del plano que el escenario quita: SCN.sf.plano = [clave, …]. La clave sale de la forma de la pieza (no de su orden),
+  // así sigue sirviendo si se vuelve a extraer el plano. El gemelo anterior conserva la llave, pero no la usa.
+  let delPlano = [], quitadas = '';
+  P.clavePlano = it => { const r = v => Array.isArray(v) ? v.map(r) : typeof v === 'number' ? Math.round(v * 100) / 100 : v, s = JSON.stringify([it.cls, it.t, it.k, it.c, r(it.a), r(it.b), r(it.pts), r(it.p), it.txt]);
+    let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'p' + h.toString(36); };
+  P.esDelPlano = it => !it.base && delPlano.includes(it);
+  function quitarDelPlano(lista){
+    const L = Array.isArray(lista) ? lista : [], f = L.join(); if (f === quitadas) return false; quitadas = f;
+    const fuera = new Set(L), otras = items.filter(it => !delPlano.includes(it)), quedan = delPlano.filter(it => it.base || !fuera.has(P.clavePlano(it)));
+    items.length = 0; items.push(...quedan, ...otras); return true;
+  }
   P.escenario = scn => {
     const sf = scn?.sf || {}, mk = scn?.mk || {}, col = sf.col || {}, ovS = sf.ovr || {}, ovM = mk.ovr || {};
     const firma = JSON.stringify([sf.add || [], col, ovS, mk.add || [], ovM]);
-    if (firma === P.esc.firma) return { sup:P.esc.sup.length, mk:P.esc.mk.length, igual:true };
+    const cambioPlano = quitarDelPlano(sf.plano);
+    if (firma === P.esc.firma && !cambioPlano) return { sup:P.esc.sup.length, mk:P.esc.mk.length, igual:true };
     const ok = pts => Array.isArray(pts) && pts.every(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));
     const sups = (Array.isArray(sf.add) ? sf.add : []).filter(s => s && ok(s.pts) && s.pts.length > 2).map(s => {
       const k = ovS[s.id] || s.k; const kk = supDe(k) ? k : 'prod';
@@ -365,7 +378,8 @@ export function crearPiso(ctx, nave, PPM = 48){
     const ok = await P.cargarPlano?.(); if (!ok) { P.ocultar.sup = false; return 'real'; }
     P.ocultar.sup = true; P.dibujar(true); return 'plano';
   };
-  P.exportar = () => items.map(it => { const o = mm(it); delete o.id; delete o._bb; return o; });
+  // con lo que el escenario quitó: la planta sale como el plano (igual que los equipos)
+  P.exportar = () => [...delPlano.filter(it => items.includes(it) || (quitadas && !it.base)), ...items.filter(it => !delPlano.includes(it))].map(it => { const o = mm(it); delete o.id; delete o._bb; return o; });
   // imagen del piso compuesto vista desde arriba, norte (−z) arriba; ver notas_nucleo.md para el mapeo
   P.miniatura = (px = 512) => {
     const k = px / Math.max(x1 - x0, z1 - z0);
