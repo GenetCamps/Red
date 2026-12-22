@@ -134,9 +134,11 @@ export function crearSim(G, opts = {}){
   }
 
   /* ---------- alta, cambio y baja (syncRunners) ---------- */
+  // recorrido grabado a pie: el hub le pone «homb» a lo que va a menos de 4.5 km/h; si alguien elige el tipo a mano, manda lo que eligió
+  const aPie = r => r.type === 'homb' && r.rec != null && !r.tipoFijo;
   function hacer(r){
     const tipo = TYPES[r.type] ? r.type : 'homb';
-    const modelo = crearModelo(G, tipo, { n:r.name, color:r.color });
+    const modelo = crearModelo(G, tipo, { n:r.name, color:r.color, pie:aPie(r) });
     const R = { id:r.id, def:r, tipo, modelo, node:modelo.node, P:null, s:0, next:1, wait:0, cycles:0, dist:0, yaw:0, linea:null, marcas:null, rastro:null, flechas:null, apagado:false, cargado:false };
     rastroNuevo(R); G.runners.set(r.id, R);
     R.obj = objDe(R); refrescar(R);
@@ -311,7 +313,7 @@ export function crearSim(G, opts = {}){
     if (r) G.bus.emit('ruta:editar', { id:r.id, sel:1 }); return r; }
   function cambiarTipo(r, v){
     if (typeof r === 'string') r = (S.scn?.runners || []).find(x => x.id === r); if (!r || !TYPES[v]) return;
-    r.type = v; r.kmh = TYPES[v].kmh; delete r.kmhE; const R = G.runners.get(r.id); if (R) quitar(R); sync(); avisar('runners'); }
+    r.type = v; if (r.rec != null) r.tipoFijo = true; r.kmh = TYPES[v].kmh; delete r.kmhE; const R = G.runners.get(r.id); if (R) quitar(R); sync(); avisar('runners'); }
 
   /* ---------- eventos ---------- */
   const offs = []; const on = (e, f) => offs.push(G.bus.on(e, f));

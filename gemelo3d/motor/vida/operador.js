@@ -56,7 +56,7 @@ const PIEZAS_DE = (S, casco) => [['pelvis', S.cad], ['torso', S.col], ['franjas'
   ['brazo', S.hombro[0]], ['brazo', S.hombro[1]], ['antebrazo', S.codo[0]], ['antebrazo', S.codo[1]]];
 
 /* ---------- poses: giro en x de cada articulación (− = hacia el frente) ----------
-   k: 'pie' | 'sentado' (banco de puesto) | 'conductor' (asiento de montacargas o tugger) | 'caminar' | 'empuja' (patín, carro)
+   k: 'pie' | 'sentado' (banco de puesto) | 'conductor' (asiento de montacargas o tugger) | 'mando' (de pie en el hombre parado) | 'caminar' | 'empuja' (patín, carro)
       | 'trabajo' (revisión O: de pie, manos a la altura de la mesa y brazos que van y vienen; «trabajar» de yam/flujo.js)
    f = fase del paso, a = amplitud (0 parado … 1 andando), br = ángulo de los brazos al empujar */
 export function aplicarPose(S, k, f = 0, a = 0, br = 1.1){
@@ -70,6 +70,8 @@ export function aplicarPose(S, k, f = 0, a = 0, br = 1.1){
     h0 = -s; h1 = s; r0 = kf; r1 = kf1; cadY = .92 - Math.abs(Math.sin(f)) * .02 * a;
     if (k === 'caminar') { o0 = s * .8; o1 = -s * .8; c0 = c1 = -.28; lean = .03 * a; }
     else { o0 = o1 = -br; c0 = c1 = -.3; lean = .08; abre = .03; }
+  } else if (k === 'mando') {            // 22-dic · de pie en el hombre parado, manos en el tablero
+    o0 = -.62; o1 = -.7; c0 = c1 = -.82; lean = .07; abre = .1; h0 = -.05; h1 = .05;
   } else if (k === 'trabajo') {          // revisión O: f avanza con el tiempo (animador); a = 1
     const s = Math.sin(f) * a, c = Math.cos(f * 1.3) * a;
     o0 = -.55 + s * .22; o1 = -.55 - s * .22; c0 = -.95 + c * .25; c1 = -.95 - c * .25; lean = .14; cab = .22; abre = .1;

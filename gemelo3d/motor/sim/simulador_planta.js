@@ -11,7 +11,8 @@
 import { esc } from '../ui/util.js';
 
 const fN = (v, d = 0) => Number.isFinite(+v) ? (+v).toLocaleString('es-MX', { minimumFractionDigits:d, maximumFractionDigits:d }) : '—';
-const VEH = new Set(['mont', 'tugg']);                 // vehículos; carrito, patín y hombre parado van a pie
+const VEH = new Set(['mont', 'tugg', 'homb']);         // vehículos (22-dic: el hombre parado es montacargas de pie); carrito y patín van a pie
+const esVeh = r => VEH.has(r.type) && !(r.type === 'homb' && r.rec != null && !r.tipoFijo);      // un recorrido grabado caminando sigue siendo a pie
 const CERCA = 1.5;                                      // m: un puesto a menos de esto del paso de un vehículo cuenta como expuesto
 const META = .85;                                       // ocupación objetivo de una ruta (deja margen para esperas y tráfico)
 export const PESTANAS = [['flota', 'Montacargas y surtido'], ['layout', 'Layout: antes y después'], ['inv', 'Inventario'], ['seg', 'Seguridad']];
@@ -33,7 +34,7 @@ export function crearPlanta(G, X){
       const tv = +s.travel || 0, dw = +s.dwell || 0, base = tv + dw, ciclo = (+s.cycle || base) * (base > 0 ? (tv / (1 + f.vel / 100) + dw * (1 + f.par / 100)) / base : 1);
       const cap = ciclo > 0 ? (+s.cph > 0 && +s.cycle > 0 ? +s.cph * s.cycle / ciclo : 3600 / ciclo) : 0,   // cph ya descuenta los minutos útiles por hora del escenario
        req0 = +c.req[r.id] || (+s.req > 0 ? +s.req : 0), req = req0 * (1 + f.vol / 100), ocu = cap > 0 && req > 0 ? req / cap : null;
-      return { r, s, ciclo, cap, req0, req, ocu, uds:ocu != null ? Math.max(1, Math.ceil(ocu / META - 1e-9)) : null, veh:VEH.has(r.type) }; }).filter(Boolean);
+      return { r, s, ciclo, cap, req0, req, ocu, uds:ocu != null ? Math.max(1, Math.ceil(ocu / META - 1e-9)) : null, veh:esVeh(r) }; }).filter(Boolean);
     return filas;
   }
   function flotaHTML(){
@@ -118,7 +119,7 @@ export function crearPlanta(G, X){
   const cruce = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-9) return null;
     const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * r[0], a[1] + t * r[1]] : null; };
   function seguridad(){
-    const R = runners().map(r => ({ r, pts:camino(r), s:stats(r) })).filter(x => x.pts.length > 1), V = R.filter(x => VEH.has(x.r.type)), A = R.filter(x => !VEH.has(x.r.type));
+    const R = runners().map(r => ({ r, pts:camino(r), s:stats(r) })).filter(x => x.pts.length > 1), V = R.filter(x => esVeh(x.r)), A = R.filter(x => !esVeh(x.r));
     const puestos = (G.personas || []).filter(p => p.node?.position && !p.camina).map(p => ({ p, xz:[p.node.position.x, p.node.position.z] }));
     const out = V.map(v => { const cruces = [], exp = [];
       A.forEach(a => { for (let i = 1; i < v.pts.length; i++) for (let j = 1; j < a.pts.length; j++) { const q = cruce(v.pts[i - 1], v.pts[i], a.pts[j - 1], a.pts[j]); if (q && !cruces.some(c => Math.hypot(c.xz[0] - q[0], c.xz[1] - q[1]) < 2)) cruces.push({ xz:q, con:a.r }); } });
@@ -128,7 +129,7 @@ export function crearPlanta(G, X){
   }
   function segHTML(){
     const S = seguridad();
-    if (!S.nV) return `<section><h2>Sin vehículos con ruta</h2><p class="sm-nota">Para revisar cruces hace falta al menos un montacargas o tugger con ruta en el escenario.</p></section>`;
+    if (!S.nV) return `<section><h2>Sin vehículos con ruta</h2><p class="sm-nota">Para revisar cruces hace falta al menos un montacargas, hombre parado o tugger con ruta en el escenario.</p></section>`;
     const tc = S.out.reduce((s, x) => s + x.cruces.length, 0), te = S.out.reduce((s, x) => s + x.exp.length, 0), peor = S.out.slice().sort((a, b) => (b.exp.length + b.cruces.length * 3) * b.ph - (a.exp.length + a.cruces.length * 3) * a.ph)[0];
     const t = !tc && !te ? 'Ninguna ruta de vehículo cruza las rutas a pie ni pasa a menos de 1.5 m de un puesto de trabajo.'
       : `<b>${esc(peor.v.r.name)}</b> pasa a menos de ${fN(CERCA, 1)} m de <b>${peor.exp.length} puesto${peor.exp.length === 1 ? '' : 's'} de trabajo</b>${peor.cruces.length ? ` y cruza <b>${peor.cruces.length} ${peor.cruces.length === 1 ? 'vez' : 'veces'}</b> rutas de gente a pie` : ''}, unas <b>${fN(peor.ph, 1)} veces por hora</b>.`;

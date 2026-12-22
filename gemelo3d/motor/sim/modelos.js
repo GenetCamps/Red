@@ -7,6 +7,7 @@ import { MAT, tint } from '../catalogo/materiales.js';
 import { crearMontacargas } from '../vida/flota.js';
 import { crearMonito } from '../vida/personas.js';
 import { crearOperador } from '../vida/operador.js';
+import { crearHombreParado } from '../vida/hombre_parado.js';
 
 let MID = 1;
 /* F6 · rendimiento: cada runner eran ~23 mallas (P4 con 3 runners: 69 llamadas de dibujo; con 20 runners, más de 400).
@@ -58,6 +59,8 @@ function chofer(p, x, y, z){
 }
 
 // G: el gemelo · tipo: mont | patin | homb | tugg | carr · d: { id, n, color }
+// 22-dic · homb = montacargas de operador de pie (vida/hombre_parado.js). Con d.pie (recorrido grabado caminando con el celular, que
+// el hub guarda como «homb») se queda la persona con carrito: ahí sí iba a pie.
 export function crearModelo(G, tipo, d = {}){
   const ctx = G.ctx, scene = ctx.scene, sg = ctx.sg; const id = 'rm_' + (MID++);
   const M = { tipo, node:null, meshes:[], ruedas:[], carga:null, deck:null, fork:false, monito:null, F:null, lift:.12, anda:null };
@@ -68,6 +71,11 @@ export function crearModelo(G, tipo, d = {}){
     M.carga.getChildMeshes().forEach(m => { m.isPickable = true; m.receiveShadows = true; sg.addShadowCaster(m, false); });
     M.meshes = [...F.meshes, ...M.carga.getChildMeshes()];
     M.ruedas = F.ruedas; F.setLift(.12);
+  } else if (tipo === 'homb' && !d.pie) {
+    const F = crearHombreParado(ctx, { id }); M.F = F; M.node = F.node; M.fork = true;
+    M.carga = tarimaConCarga(F.carro, .55, .045, '#b8915f');
+    M.carga.getChildMeshes().forEach(m => { m.isPickable = true; m.receiveShadows = true; sg.addShadowCaster(m, false); });
+    M.meshes = [...F.meshes, ...M.carga.getChildMeshes()]; M.ruedas = F.ruedas;
   } else {
     const node = new B.TransformNode(id, scene); M.node = node;
     const rig = new B.TransformNode('rig', scene); rig.parent = node;
@@ -92,7 +100,7 @@ export function crearModelo(G, tipo, d = {}){
       if (W && I) { mo.jugar('idle', 1); if (!W.isPlaying) W.start(true, 1, W.from, W.to); W.weight = 0; I.weight = 1; W.pause(); M.dosAnims = { W, I }; }
     }
   }
-  M.aro = aro(tipo === 'tugg' ? 3.4 : tipo === 'mont' ? 3.2 : 2.6); M.aro.parent = M.node; M.aro.position.z = tipo === 'tugg' ? -1.4 : tipo === 'mont' ? -.9 : 0; M.aro.setEnabled(false);
+  M.aro = aro(tipo === 'tugg' ? 3.4 : M.F ? 3.2 : 2.6); M.aro.parent = M.node; M.aro.position.z = tipo === 'tugg' ? -1.4 : M.F ? -.9 : 0; M.aro.setEnabled(false);
   return terminar(G, M, id);
 }
 
